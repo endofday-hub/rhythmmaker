@@ -451,15 +451,16 @@ export async function exportRhythmVideo(
   effectiveMeasures.forEach((m) => {
     m.cards.forEach((c, idx) => {
       if (c.type === 'rest') return;
+      const baseTime = Math.max(0, c.time);
       if (c.type === 'quarter') {
         events.push({
-          time: c.time,
+          time: baseTime,
           hand: c.hand === 'both' ? 'both' : idx % 2 === 0 ? 'left' : 'right',
           accent: c.accent,
         });
       } else {
-        events.push({ time: c.time, hand: 'left', accent: false });
-        events.push({ time: c.time + c.duration * 0.5, hand: 'right', accent: c.accent });
+        events.push({ time: baseTime, hand: 'left', accent: false });
+        events.push({ time: baseTime + c.duration * 0.5, hand: 'right', accent: c.accent });
       }
     });
   });

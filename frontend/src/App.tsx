@@ -87,9 +87,12 @@ export function App() {
   const [exportStatusText, setExportStatusText] = useState<string>('');
   const exportAbortRef = useRef<AbortController | null>(null);
 
-  // Rhythm editor state
+  // Rhythm editor & 1-measure preview state
   const [isEditingRhythm, setIsEditingRhythm] = useState<boolean>(false);
   const [editedMeasures, setEditedMeasures] = useState<Measure[] | null>(null);
+  const [beatShiftHalfSteps, setBeatShiftHalfSteps] = useState<number>(0);
+  const [previewMeasureIndex, setPreviewMeasureIndex] = useState<number | null>(null);
+  const [previewBeatIndex, setPreviewBeatIndex] = useState<number>(0);
 
   // Playback state
   const [phase, setPhase] = useState<PlayerPhase>('idle');
@@ -113,6 +116,9 @@ export function App() {
 
   // Mutable animation-frame refs
   const rafRef = useRef<number | null>(null);
+  const previewRafRef = useRef<number | null>(null);
+  const previewFiredIdsRef = useRef<Set<string>>(new Set());
+  const lastPreviewSeekMsRef = useRef<number>(0);
   const countInTimerRef = useRef<number | null>(null);
   const firedEventIdsRef = useRef<Set<number>>(new Set());
   const judgedEventIdsRef = useRef<Set<number>>(new Set());
@@ -121,13 +127,25 @@ export function App() {
   const rightTimeoutRef = useRef<number | null>(null);
   const feedbackSeqRef = useRef<number>(0);
 
-  // Restore saved user edits for the active chart from localStorage
+  // Restore saved user edits and half-beat shift for the active chart
   useEffect(() => {
     setIsEditingRhythm(false);
+    setPreviewMeasureIndex(null);
+    setPreviewBeatIndex(0);
     if (!chart) {
       setEditedMeasures(null);
+      setBeatShiftHalfSteps(0);
       return;
     }
+
+    try {
+      const savedShift = localStorage.getItem(`rhythm_shift_${chart.id}`);
+      const parsedShift = savedShift ? Number(savedShift) : 0;
+      setBeatShiftHalfSteps(Number.isFinite(parsedShift) ? parsedShift : 0);
+    } catch {
+      setBeatShiftHalfSteps(0);
+    }
+
     try {
       const raw = localStorage.getItem(`rhythm_edit_${chart.id}`);
       if (raw) {
@@ -145,8 +163,18 @@ export function App() {
 
   const baseMeasures = useMemo<Measure[]>(() => {
     if (!chart) return [];
-    return editedMeasures ?? chart.measures;
-  }, [chart, editedMeasures]);
+    const raw = editedMeasures ?? chart.measures;
+    if (beatShiftHalfSteps === 0) return raw;
+
+    const shiftSec = beatShiftHalfSteps * 0.5 * (60 / Math.max(60, chart.bpm));
+    return raw.map((m) => ({
+      ...m,
+      cards: m.cards.map((c) => ({
+        ...c,
+        time: Number((c.time + shiftSec).toFixed(4)),
+      })),
+    }));
+  }, [beatShiftHalfSteps, chart, editedMeasures]);
 
   // Trim measures to selected song duration & add finale accent on the last beat
   const effectiveMeasures = useMemo<Measure[]>(() => {
@@ -628,9 +656,30 @@ export function App() {
     }
   }, [chart?.youtubeId, restoreMediaVolume]);
 
+  const stopPreview = useCallback(() => {
+    if (previewRafRef.current !== null) {
+      cancelAnimationFrame(previewRafRef.current);
+      previewRafRef.current = null;
+    }
+    previewFiredIdsRef.current.clear();
+    setPreviewMeasureIndex(null);
+    setPreviewBeatIndex(0);
+    if (audioRef.current && !audioRef.current.paused) {
+      audioRef.current.pause();
+    }
+    if (ytPlayerRef.current) {
+      try {
+        ytPlayerRef.current.pauseVideo();
+      } catch {
+        // ignore
+      }
+    }
+  }, []);
+
   const handlePlayOrResume = useCallback(() => {
     if (!chart) return;
     soundEngine.unlock();
+    stopPreview();
     setIsEditingRhythm(false);
 
     if (phase === 'paused') {
@@ -688,6 +737,7 @@ export function App() {
   }, [phase, resetPlaybackState]);
 
   const handleChangeDuration = (nextVal: number | null) => {
+    stopPreview();
     setDurationLimitSec(nextVal);
     if (phase !== 'idle') {
       resetPlaybackState();
@@ -753,19 +803,193 @@ export function App() {
   );
 
   const handleResetEdits = useCallback(() => {
+    stopPreview();
     setEditedMeasures(null);
+    setBeatShiftHalfSteps(0);
     if (chart) {
       try {
         localStorage.removeItem(`rhythm_edit_${chart.id}`);
+        localStorage.removeItem(`rhythm_shift_${chart.id}`);
+      } catch {
+        // ignore
+      }
+    }
+  }, [chart, stopPreview]);
+
+  const handleShiftHalfBeat = useCallback(
+    (deltaHalfSteps: number) => {
+      if (!chart) return;
+      setBeatShiftHalfSteps((prev) => {
+        const next = Math.max(-16, Math.min(16, prev + deltaHalfSteps));
+        try {
+          localStorage.setItem(`rhythm_shift_${chart.id}`, String(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    },
+    [chart]
+  );
+
+  const handleResetShift = useCallback(() => {
+    setBeatShiftHalfSteps(0);
+    if (chart) {
+      try {
+        localStorage.removeItem(`rhythm_shift_${chart.id}`);
       } catch {
         // ignore
       }
     }
   }, [chart]);
 
+  const handleTogglePreviewMeasure = useCallback(
+    (measureIdx: number) => {
+      if (!chart) return;
+      soundEngine.unlock();
+      if (previewMeasureIndex === measureIdx) {
+        stopPreview();
+        return;
+      }
+
+      const targetMeasure = effectiveMeasures[measureIdx];
+      if (!targetMeasure) return;
+
+      stopAllTimersAndMedia();
+      setPhase('idle');
+      previewFiredIdsRef.current.clear();
+      const startSec = Math.max(0, targetMeasure.cards[0].time - syncOffsetMs / 1000);
+      lastPreviewSeekMsRef.current = performance.now();
+
+      if (chart.youtubeId && ytPlayerRef.current) {
+        try {
+          ytPlayerRef.current.setVolume(100);
+          ytPlayerRef.current.seekTo(startSec, true);
+          ytPlayerRef.current.playVideo();
+        } catch {
+          // ignore
+        }
+      } else if (audioRef.current) {
+        audioRef.current.volume = 1.0;
+        audioRef.current.currentTime = startSec;
+        void audioRef.current.play();
+      }
+
+      setPreviewMeasureIndex(measureIdx);
+      setPreviewBeatIndex(0);
+    },
+    [chart, effectiveMeasures, previewMeasureIndex, stopAllTimersAndMedia, stopPreview, syncOffsetMs]
+  );
+
+  // 1-measure loop preview synchronization loop
+  useEffect(() => {
+    if (previewMeasureIndex === null || !chart) {
+      return;
+    }
+    const measure = effectiveMeasures[previewMeasureIndex];
+    if (!measure) {
+      stopPreview();
+      return;
+    }
+
+    const loopStart = Math.max(0, measure.cards[0].time);
+    const loopEnd =
+      measure.cards[measure.cards.length - 1].time +
+      measure.cards[measure.cards.length - 1].duration;
+
+    const previewTick = () => {
+      const nowMs = performance.now();
+      const t = getMediaTime() + syncOffsetMs / 1000;
+
+      if (t >= loopEnd - 0.02 || t < loopStart - 0.4) {
+        const cooldownMs = chart.youtubeId ? 480 : 120;
+        if (nowMs - lastPreviewSeekMsRef.current >= cooldownMs) {
+          lastPreviewSeekMsRef.current = nowMs;
+          previewFiredIdsRef.current.clear();
+          const seekTarget = Math.max(0, loopStart - syncOffsetMs / 1000);
+          if (chart.youtubeId && ytPlayerRef.current) {
+            try {
+              ytPlayerRef.current.seekTo(seekTarget, true);
+            } catch {
+              // ignore
+            }
+          } else if (audioRef.current) {
+            audioRef.current.currentTime = seekTarget;
+          }
+          setPreviewBeatIndex(0);
+        }
+      } else {
+        let activeB = 0;
+        for (let b = 0; b < measure.cards.length; b++) {
+          const c = measure.cards[b];
+          if (t >= c.time && t < c.time + c.duration) {
+            activeB = b;
+            break;
+          }
+          if (t >= c.time) activeB = b;
+        }
+        setPreviewBeatIndex(activeB);
+
+        // Fire character strikes & optional stick assist taps within the looping measure
+        measure.cards.forEach((c, bIdx) => {
+          if (c.type === 'rest') return;
+          const hand: 'left' | 'right' | 'both' =
+            c.hand === 'left' || c.hand === 'right' || c.hand === 'both'
+              ? c.hand
+              : bIdx % 2 === 0
+                ? 'left'
+                : 'right';
+
+          const firstKey = `${bIdx}-0`;
+          if (t >= c.time && !previewFiredIdsRef.current.has(firstKey)) {
+            previewFiredIdsRef.current.add(firstKey);
+            const hitHand = c.type === 'eighth_pair' && hand === 'right' ? 'right' : c.type === 'eighth_pair' ? 'left' : hand;
+            triggerStrikeAnimation(hitHand);
+            if (stickAssistSound) {
+              soundEngine.playStickTap(hitHand, c.type === 'quarter' && c.accent);
+            }
+          }
+
+          if (c.type === 'eighth_pair') {
+            const secondTime = c.time + c.duration * 0.5;
+            const secondKey = `${bIdx}-1`;
+            if (t >= secondTime && !previewFiredIdsRef.current.has(secondKey)) {
+              previewFiredIdsRef.current.add(secondKey);
+              const secondHand = hand === 'left' ? 'left' : hand === 'both' ? 'both' : 'right';
+              triggerStrikeAnimation(secondHand);
+              if (stickAssistSound) {
+                soundEngine.playStickTap(secondHand, c.accent);
+              }
+            }
+          }
+        });
+      }
+
+      previewRafRef.current = requestAnimationFrame(previewTick);
+    };
+
+    previewRafRef.current = requestAnimationFrame(previewTick);
+    return () => {
+      if (previewRafRef.current !== null) {
+        cancelAnimationFrame(previewRafRef.current);
+        previewRafRef.current = null;
+      }
+    };
+  }, [
+    chart,
+    effectiveMeasures,
+    getMediaTime,
+    previewMeasureIndex,
+    stickAssistSound,
+    stopPreview,
+    syncOffsetMs,
+    triggerStrikeAnimation,
+  ]);
+
   // Export rhythm playback as downloadable video
   const handleExportVideo = async () => {
     if (!chart || effectiveMeasures.length === 0 || isExportingVideo) return;
+    stopPreview();
     resetPlaybackState();
     setErrorMsg(null);
     setNoticeMsg(null);
@@ -875,8 +1099,12 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handlePlayOrResume, handleUserStrike, phase]);
 
-  const activeCard = effectiveMeasures[currentMeasureIndex]?.cards[currentBeatIndex];
-  const isCharacterResting = phase === 'playing' && activeCard?.type === 'rest';
+  const activeCard =
+    previewMeasureIndex !== null
+      ? effectiveMeasures[previewMeasureIndex]?.cards[previewBeatIndex]
+      : effectiveMeasures[currentMeasureIndex]?.cards[currentBeatIndex];
+  const isCharacterResting =
+    (phase === 'playing' || previewMeasureIndex !== null) && activeCard?.type === 'rest';
 
   const effectiveDurationLabel = useMemo(() => {
     if (effectiveMeasures.length === 0) return '0초';
@@ -995,6 +1223,7 @@ export function App() {
                 type="button"
                 disabled={!chart || isLoadingSong || isExportingVideo}
                 onClick={() => {
+                  stopPreview();
                   resetPlaybackState();
                   setIsEditingRhythm((v) => !v);
                 }}
@@ -1148,10 +1377,19 @@ export function App() {
                 <RhythmEditorPanel
                   measures={effectiveMeasures}
                   isModified={editedMeasures !== null}
+                  beatShiftHalfSteps={beatShiftHalfSteps}
+                  previewMeasureIndex={previewMeasureIndex}
+                  previewBeatIndex={previewBeatIndex}
+                  onShiftHalfBeat={handleShiftHalfBeat}
+                  onResetShift={handleResetShift}
+                  onTogglePreviewMeasure={handleTogglePreviewMeasure}
                   onUpdateCard={handleUpdateCard}
                   onCopyToNext={handleCopyMeasureToNext}
                   onResetToOriginal={handleResetEdits}
-                  onClose={() => setIsEditingRhythm(false)}
+                  onClose={() => {
+                    stopPreview();
+                    setIsEditingRhythm(false);
+                  }}
                 />
               ) : phase === 'finished' ? (
                 <CelebrationOverlay
