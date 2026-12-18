@@ -9,6 +9,7 @@ export interface VideoExportOptions {
   characterId: CharacterId;
   stickAssistSound: boolean;
   orientation?: VideoOrientation;
+  tempoRate?: number;
   fadeDurationSec?: number;
   onProgress?: (percent: number, label: string) => void;
   signal?: AbortSignal;
@@ -426,11 +427,13 @@ export async function exportRhythmVideo(
     characterId,
     stickAssistSound,
     orientation = 'portrait',
+    tempoRate = 1.0,
     fadeDurationSec = 3.0,
     onProgress,
     signal,
   } = options;
   const isLandscape = orientation === 'landscape';
+  const safeTempo = Math.max(0.5, Math.min(2.0, tempoRate));
 
   if (effectiveMeasures.length === 0) {
     throw new Error('내보낼 리듬 마디가 없습니다.');
@@ -438,11 +441,12 @@ export async function exportRhythmVideo(
 
   onProgress?.(3, '오디오 및 녹화 장치 준비 중...');
 
-  const beatSec = 60 / Math.max(60, chart.bpm);
+  const beatSec = 60 / Math.max(40, chart.bpm * safeTempo);
   const countInTotalSec = 4 * beatSec;
   const lastM = effectiveMeasures[effectiveMeasures.length - 1];
   const lastC = lastM.cards[lastM.cards.length - 1];
-  const musicDurationSec = lastC.time + lastC.duration;
+  const sourceMusicEndSec = lastC.time + lastC.duration;
+  const musicDurationSec = sourceMusicEndSec / safeTempo;
   const celebrationSec = 2.2;
   const totalSec = countInTotalSec + musicDurationSec + celebrationSec;
 
@@ -521,6 +525,7 @@ export async function exportRhythmVideo(
   if (decodedBuffer) {
     const src = audioCtx.createBufferSource();
     src.buffer = decodedBuffer;
+    src.playbackRate.value = safeTempo;
     const gain = audioCtx.createGain();
     const musicStart = audioBaseTime + countInTotalSec;
     const musicEnd = musicStart + musicDurationSec;
@@ -532,12 +537,13 @@ export async function exportRhythmVideo(
 
     src.connect(gain);
     gain.connect(dest);
-    src.start(musicStart, 0, musicDurationSec + 0.05);
+    src.start(musicStart, 0);
+    src.stop(musicEnd + 0.05);
   }
 
   if (stickAssistSound || !decodedBuffer) {
     events.forEach((ev) => {
-      scheduleStickTap(audioCtx, dest, audioBaseTime + countInTotalSec + ev.time, ev.hand, ev.accent);
+      scheduleStickTap(audioCtx, dest, audioBaseTime + countInTotalSec + ev.time / safeTempo, ev.hand, ev.accent);
     });
   }
 
@@ -643,11 +649,15 @@ export async function exportRhythmVideo(
 
       ctx.font = isLandscape ? '500 18px "Noto Sans KR", sans-serif' : '500 20px "Noto Sans KR", sans-serif';
       ctx.fillStyle = '#64748B';
-      ctx.fillText(`${chart.composer} · ${Math.round(chart.bpm)} BPM`, canvas.width / 2, isLandscape ? 122 : 192);
+      ctx.fillText(
+        `${chart.composer} · ${Math.round(chart.bpm * safeTempo)} BPM`,
+        canvas.width / 2,
+        isLandscape ? 122 : 192
+      );
 
       const isCountIn = elapsedSec < countInTotalSec;
       const isFinished = elapsedSec >= countInTotalSec + musicDurationSec;
-      const mediaT = Math.max(0, elapsedSec - countInTotalSec);
+      const mediaT = Math.max(0, elapsedSec - countInTotalSec) * safeTempo;
 
       let curMeasure = 0;
       let curBeat = 0;

@@ -34,6 +34,8 @@ export interface YTPlayerInstance {
   getPlayerState: () => number;
   setVolume: (volume: number) => void;
   getVolume: () => number;
+  setPlaybackRate: (suggestedRate: number) => void;
+  getPlaybackRate: () => number;
   destroy: () => void;
 }
 

@@ -14,6 +14,7 @@ import {
   Clock,
   X,
   Pencil,
+  Gauge,
 } from 'lucide-react';
 import type {
   BeatCard,
@@ -54,6 +55,8 @@ const DURATION_OPTIONS: Array<{ label: string; value: number | null }> = [
   { label: '전체', value: null },
 ];
 
+const TEMPO_PRESETS = [0.75, 0.85, 1.0, 1.15, 1.25];
+
 const FADE_OUT_SECONDS = 3.0;
 
 const EMPTY_STATS: PlayStats = {
@@ -70,6 +73,7 @@ export function App() {
   const [chart, setChart] = useState<RhythmChart | null>(null);
   const [difficulty, setDifficulty] = useState<DifficultyType>('medium');
   const [durationLimitSec, setDurationLimitSec] = useState<number | null>(60);
+  const [tempoRate, setTempoRate] = useState<number>(1.0);
   const [practiceMode, setPracticeMode] = useState<PracticeMode>('guide');
   const [characterId, setCharacterId] = useState<CharacterId>('nutcracker');
   const [stickAssistSound, setStickAssistSound] = useState<boolean>(false);
@@ -520,6 +524,24 @@ export function App() {
     return 0;
   }, [chart?.youtubeId]);
 
+  const applyMediaTempo = useCallback((rate: number) => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = rate;
+      audioRef.current.preservesPitch = true;
+    }
+    if (ytPlayerRef.current) {
+      try {
+        ytPlayerRef.current.setPlaybackRate(rate);
+      } catch {
+        // ignore if player is still initializing
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    applyMediaTempo(tempoRate);
+  }, [applyMediaTempo, tempoRate]);
+
   // Main 60fps synchronization + end fade-out loop
   useEffect(() => {
     if (phase !== 'playing' || !chart || effectiveMeasures.length === 0) {
@@ -529,7 +551,8 @@ export function App() {
     const lastMeasure = effectiveMeasures[effectiveMeasures.length - 1];
     const lastCard = lastMeasure.cards[lastMeasure.cards.length - 1];
     const chartEndTime = lastCard.time + lastCard.duration;
-    const fadeStart = Math.max(0, chartEndTime - Math.min(FADE_OUT_SECONDS, chartEndTime * 0.45));
+    const mediaFadeDuration = FADE_OUT_SECONDS * tempoRate;
+    const fadeStart = Math.max(0, chartEndTime - Math.min(mediaFadeDuration, chartEndTime * 0.45));
 
     const tick = () => {
       const rawTime = getMediaTime();
@@ -606,10 +629,10 @@ export function App() {
           }
         }
 
-        // Play mode miss detection
+        // Play mode miss detection (normalized to real wall-clock seconds)
         if (
           practiceMode === 'play' &&
-          t - ev.time > 0.23 &&
+          (t - ev.time) / tempoRate > 0.23 &&
           !judgedEventIdsRef.current.has(ev.id) &&
           !missedEventIdsRef.current.has(ev.id)
         ) {
@@ -643,18 +666,20 @@ export function App() {
     restoreMediaVolume,
     stickAssistSound,
     syncOffsetMs,
+    tempoRate,
     triggerStrikeAnimation,
   ]);
 
   const startMediaPlayback = useCallback(() => {
     restoreMediaVolume();
+    applyMediaTempo(tempoRate);
     setPhase('playing');
     if (chart?.youtubeId && ytPlayerRef.current) {
       ytPlayerRef.current.playVideo();
     } else if (audioRef.current) {
       void audioRef.current.play();
     }
-  }, [chart?.youtubeId, restoreMediaVolume]);
+  }, [applyMediaTempo, chart?.youtubeId, restoreMediaVolume, tempoRate]);
 
   const stopPreview = useCallback(() => {
     if (previewRafRef.current !== null) {
@@ -701,7 +726,7 @@ export function App() {
     setBeatProgress(0);
     setPhase('countin');
 
-    const beatMs = (60 / Math.max(60, chart.bpm)) * 1000;
+    const beatMs = (60 / Math.max(40, chart.bpm * tempoRate)) * 1000;
     let step = 1;
     setCountInStep(1);
     soundEngine.playCountInClick(1);
@@ -723,7 +748,7 @@ export function App() {
         startMediaPlayback();
       }
     }, beatMs);
-  }, [chart, noteEvents.length, phase, resetPlaybackState, startMediaPlayback]);
+  }, [chart, noteEvents.length, phase, resetPlaybackState, startMediaPlayback, stopPreview, tempoRate]);
 
   const handlePause = useCallback(() => {
     if (phase === 'countin') {
@@ -864,6 +889,7 @@ export function App() {
       if (chart.youtubeId && ytPlayerRef.current) {
         try {
           ytPlayerRef.current.setVolume(100);
+          ytPlayerRef.current.setPlaybackRate(tempoRate);
           ytPlayerRef.current.seekTo(startSec, true);
           ytPlayerRef.current.playVideo();
         } catch {
@@ -871,6 +897,8 @@ export function App() {
         }
       } else if (audioRef.current) {
         audioRef.current.volume = 1.0;
+        audioRef.current.playbackRate = tempoRate;
+        audioRef.current.preservesPitch = true;
         audioRef.current.currentTime = startSec;
         void audioRef.current.play();
       }
@@ -1007,6 +1035,7 @@ export function App() {
         characterId,
         stickAssistSound,
         orientation: videoOrientation,
+        tempoRate,
         fadeDurationSec: FADE_OUT_SECONDS,
         signal: controller.signal,
         onProgress: (pct, label) => {
@@ -1046,7 +1075,7 @@ export function App() {
         if (judgedEventIdsRef.current.has(ev.id) || missedEventIdsRef.current.has(ev.id)) {
           continue;
         }
-        const diff = Math.abs(ev.time - t);
+        const diff = Math.abs(ev.time - t) / tempoRate;
         if (diff <= 0.23 && diff < bestDiff) {
           bestDiff = diff;
           bestEvent = ev;
@@ -1074,7 +1103,7 @@ export function App() {
         setFeedbacks((prev) => prev.filter((item) => item.id !== fid));
       }, 480);
     },
-    [getMediaTime, noteEvents, phase, practiceMode, syncOffsetMs, triggerStrikeAnimation]
+    [getMediaTime, noteEvents, phase, practiceMode, syncOffsetMs, tempoRate, triggerStrikeAnimation]
   );
 
   // Keyboard shortcuts for Play mode
@@ -1110,11 +1139,11 @@ export function App() {
     if (effectiveMeasures.length === 0) return '0초';
     const last = effectiveMeasures[effectiveMeasures.length - 1];
     const lastC = last.cards[last.cards.length - 1];
-    const sec = Math.round(lastC.time + lastC.duration);
+    const sec = Math.round((lastC.time + lastC.duration) / tempoRate);
     const mins = Math.floor(sec / 60);
     const rem = sec % 60;
     return mins > 0 ? `${mins}분 ${rem > 0 ? `${rem}초` : ''}` : `${rem}초`;
-  }, [effectiveMeasures]);
+  }, [effectiveMeasures, tempoRate]);
 
   return (
     <div className="relative min-h-screen bg-[#FBF6EA] text-[#1A2B4B] pb-14 overflow-hidden">
@@ -1134,7 +1163,9 @@ export function App() {
                 {chart.title}
               </h1>
               <p className="text-xs sm:text-sm text-[#64748B] font-medium">
-                {chart.composer} · {Math.round(chart.bpm)} BPM · {effectiveMeasures.length}마디 ({effectiveDurationLabel})
+                {chart.composer} · {Math.round(chart.bpm * tempoRate)} BPM
+                {tempoRate !== 1 && ` (${tempoRate.toFixed(2).replace(/\.00$/, '')}x)`} ·{' '}
+                {effectiveMeasures.length}마디 ({effectiveDurationLabel})
               </p>
             </div>
           )}
@@ -1279,32 +1310,76 @@ export function App() {
             </div>
           </div>
 
-          {/* Song Duration Selector Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-[#EFE8D6] text-xs">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 font-bold text-[#475569] mr-1">
-                <Clock className="w-3.5 h-3.5 text-[#F07B3F]" />
-                노래 길이
+          {/* Song Duration & Tempo Selector Bar */}
+          <div className="space-y-2.5 mb-4 pb-3 border-b border-[#EFE8D6] text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 font-bold text-[#475569] mr-1">
+                  <Clock className="w-3.5 h-3.5 text-[#F07B3F]" />
+                  노래 길이
+                </span>
+                {DURATION_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    disabled={isExportingVideo}
+                    onClick={() => handleChangeDuration(opt.value)}
+                    className={`px-2.5 py-1 rounded-lg font-bold border transition-all cursor-pointer ${
+                      durationLimitSec === opt.value
+                        ? 'bg-[#1A2B4B] text-white border-[#1A2B4B]'
+                        : 'bg-white text-[#475569] border-[#DFD8C5] hover:bg-[#F5EFE0]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[11px] font-medium text-[#64748B]">
+                종료 3초 전 자동 페이드아웃 적용
               </span>
-              {DURATION_OPTIONS.map((opt) => (
-                <button
-                  key={opt.label}
-                  type="button"
-                  disabled={isExportingVideo}
-                  onClick={() => handleChangeDuration(opt.value)}
-                  className={`px-2.5 py-1 rounded-lg font-bold border transition-all cursor-pointer ${
-                    durationLimitSec === opt.value
-                      ? 'bg-[#1A2B4B] text-white border-[#1A2B4B]'
-                      : 'bg-white text-[#475569] border-[#DFD8C5] hover:bg-[#F5EFE0]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
             </div>
-            <span className="text-[11px] font-medium text-[#64748B]">
-              종료 3초 전 자동 페이드아웃 적용
-            </span>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 font-bold text-[#475569] mr-1">
+                  <Gauge className="w-3.5 h-3.5 text-[#3B82F6]" />
+                  템포 속도
+                </span>
+                {TEMPO_PRESETS.map((rate) => (
+                  <button
+                    key={rate}
+                    type="button"
+                    disabled={isExportingVideo}
+                    onClick={() => setTempoRate(rate)}
+                    className={`px-2.5 py-1 rounded-lg font-bold border transition-all cursor-pointer ${
+                      Math.abs(tempoRate - rate) < 0.001
+                        ? 'bg-[#3B82F6] text-white border-[#2563EB]'
+                        : 'bg-white text-[#475569] border-[#DFD8C5] hover:bg-[#F5EFE0]'
+                    }`}
+                  >
+                    {rate === 1.0 ? '1.0x (원속)' : `${rate}x`}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 min-w-[200px]">
+                <input
+                  type="range"
+                  min={0.6}
+                  max={1.5}
+                  step={0.05}
+                  disabled={isExportingVideo}
+                  value={tempoRate}
+                  onChange={(e) => setTempoRate(Number(e.target.value))}
+                  className="w-28 sm:w-36 accent-[#3B82F6] cursor-pointer"
+                  aria-label="템포 미세 조절"
+                />
+                <span className="font-bold text-[#1A2B4B] tabular-nums">
+                  {tempoRate.toFixed(2)}x
+                  {chart ? ` · ${Math.round(chart.bpm * tempoRate)} BPM` : ''}
+                </span>
+              </div>
+            </div>
           </div>
 
           {/* Video Export Progress Banner */}
