@@ -1,11 +1,14 @@
 import type { BeatCard, CharacterId, Measure, RhythmChart } from '../types/rhythm';
 import { CHARACTER_OPTIONS } from '../components/characters/RhythmCharacter';
 
+export type VideoOrientation = 'portrait' | 'landscape';
+
 export interface VideoExportOptions {
   chart: RhythmChart;
   effectiveMeasures: Measure[];
   characterId: CharacterId;
   stickAssistSound: boolean;
+  orientation?: VideoOrientation;
   fadeDurationSec?: number;
   onProgress?: (percent: number, label: string) => void;
   signal?: AbortSignal;
@@ -422,10 +425,12 @@ export async function exportRhythmVideo(
     effectiveMeasures,
     characterId,
     stickAssistSound,
+    orientation = 'portrait',
     fadeDurationSec = 3.0,
     onProgress,
     signal,
   } = options;
+  const isLandscape = orientation === 'landscape';
 
   if (effectiveMeasures.length === 0) {
     throw new Error('내보낼 리듬 마디가 없습니다.');
@@ -482,8 +487,8 @@ export async function exportRhythmVideo(
   }
 
   const canvas = document.createElement('canvas');
-  canvas.width = 720;
-  canvas.height = 1280;
+  canvas.width = isLandscape ? 1280 : 720;
+  canvas.height = isLandscape ? 720 : 1280;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     await audioCtx.close();
@@ -536,8 +541,8 @@ export async function exportRhythmVideo(
   }
 
   // Confetti seeds for celebration frames
-  const confettiSeeds = Array.from({ length: 42 }, (_, i) => ({
-    x: ((i * 73) % 680) + 20,
+  const confettiSeeds = Array.from({ length: 46 }, (_, i) => ({
+    x: ((i * 97) % (canvas.width - 40)) + 20,
     speed: 140 + ((i * 41) % 180),
     offset: (i * 29) % 240,
     color: ['#F06449', '#F59E0B', '#14B8A6', '#3B82F6', '#EC4899'][i % 5],
@@ -578,7 +583,8 @@ export async function exportRhythmVideo(
       const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
       const url = URL.createObjectURL(blob);
       const safeTitle = chart.title.replace(/[\\/:*?"<>|]/g, '').slice(0, 40) || 'rhythm';
-      const filename = `리듬메이커_${safeTitle}.${ext}`;
+      const orientTag = isLandscape ? '가로' : '세로';
+      const filename = `리듬메이커_${safeTitle}_${orientTag}.${ext}`;
       const a = document.createElement('a');
       a.href = url;
       a.download = filename;
@@ -614,27 +620,29 @@ export async function exportRhythmVideo(
       ctx.fill();
       ctx.fillStyle = 'rgba(191, 219, 254, 0.55)';
       ctx.beginPath();
-      ctx.arc(690, 90, 95, 0, Math.PI * 2);
+      ctx.arc(canvas.width - 30, 90, 95, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = 'rgba(165, 243, 252, 0.5)';
       ctx.beginPath();
-      ctx.arc(670, 1230, 125, 0, Math.PI * 2);
+      ctx.arc(canvas.width - 50, canvas.height - 50, 125, 0, Math.PI * 2);
       ctx.fill();
 
       // Header branding: 리듬 메이커
       ctx.textAlign = 'center';
-      ctx.font = '800 36px "Noto Sans KR", sans-serif';
+      ctx.font = isLandscape ? '800 30px "Noto Sans KR", sans-serif' : '800 36px "Noto Sans KR", sans-serif';
       ctx.fillStyle = '#1A2B4B';
-      ctx.fillText('리듬 메이커', canvas.width / 2, 108);
+      ctx.fillText('리듬 메이커', canvas.width / 2, isLandscape ? 54 : 108);
 
-      ctx.font = '700 26px "Noto Sans KR", sans-serif';
+      ctx.font = isLandscape ? '700 24px "Noto Sans KR", sans-serif' : '700 26px "Noto Sans KR", sans-serif';
       ctx.fillStyle = '#1A2B4B';
-      const displayTitle = chart.title.length > 30 ? `${chart.title.slice(0, 29)}…` : chart.title;
-      ctx.fillText(displayTitle, canvas.width / 2, 158);
+      const maxTitleLen = isLandscape ? 46 : 30;
+      const displayTitle =
+        chart.title.length > maxTitleLen ? `${chart.title.slice(0, maxTitleLen - 1)}…` : chart.title;
+      ctx.fillText(displayTitle, canvas.width / 2, isLandscape ? 92 : 158);
 
-      ctx.font = '500 20px "Noto Sans KR", sans-serif';
+      ctx.font = isLandscape ? '500 18px "Noto Sans KR", sans-serif' : '500 20px "Noto Sans KR", sans-serif';
       ctx.fillStyle = '#64748B';
-      ctx.fillText(`${chart.composer} · ${Math.round(chart.bpm)} BPM`, canvas.width / 2, 192);
+      ctx.fillText(`${chart.composer} · ${Math.round(chart.bpm)} BPM`, canvas.width / 2, isLandscape ? 122 : 192);
 
       const isCountIn = elapsedSec < countInTotalSec;
       const isFinished = elapsedSec >= countInTotalSec + musicDurationSec;
@@ -685,30 +693,34 @@ export async function exportRhythmVideo(
         onProgress?.(pct, '피날레 장면 마무리 중...');
       }
 
+      const boardCenterX = isLandscape ? 430 : canvas.width / 2;
+      const charCenterX = isLandscape ? 1020 : canvas.width / 2;
+      const charBaseY = isLandscape ? 570 : 1120;
+
       if (isFinished) {
         // Draw Bravo + confetti
         const finElapsed = elapsedSec - (countInTotalSec + musicDurationSec);
         confettiSeeds.forEach((c) => {
-          const py = ((c.offset + finElapsed * c.speed) % 900) + 120;
+          const py = ((c.offset + finElapsed * c.speed) % (canvas.height - 160)) + 80;
           ctx.fillStyle = c.color;
           ctx.fillRect(c.x, py, 12, 8);
         });
         ctx.font = '800 76px "Noto Sans KR", sans-serif';
         ctx.fillStyle = '#1A2B4B';
-        ctx.fillText('Bravo!', canvas.width / 2, 520);
+        ctx.fillText('Bravo!', boardCenterX, isLandscape ? 410 : 520);
       } else {
         const row0 = effectiveMeasures[curMeasure];
         const row1 = effectiveMeasures[curMeasure + 1];
         const row2 = effectiveMeasures[curMeasure + 2];
 
-        const cardSize = 132;
-        const gap = 18;
-        const row0Top = 310;
+        const cardSize = isLandscape ? 136 : 132;
+        const gap = isLandscape ? 18 : 18;
+        const row0Top = isLandscape ? 196 : 310;
 
         // Bouncing ball when playing
         if (!isCountIn && row0) {
           const totalW = cardSize * 4 + gap * 3;
-          const startX = canvas.width / 2 - totalW / 2;
+          const startX = boardCenterX - totalW / 2;
           const x0 = startX + curBeat * (cardSize + gap) + cardSize / 2;
           const x1 =
             curBeat < 3
@@ -727,18 +739,18 @@ export async function exportRhythmVideo(
         }
 
         if (row0) {
-          drawCardRow(ctx, row0, canvas.width / 2, row0Top, cardSize, gap, 0, curBeat, !isCountIn);
+          drawCardRow(ctx, row0, boardCenterX, row0Top, cardSize, gap, 0, curBeat, !isCountIn);
         }
 
         if (isCountIn) {
           const step = Math.min(4, Math.floor(elapsedSec / beatSec) + 1);
           ctx.font = '700 32px "Noto Sans KR", sans-serif';
           ctx.fillStyle = '#1A2B4B';
-          ctx.fillText(chart.countInPrompt, canvas.width / 2, 535);
+          ctx.fillText(chart.countInPrompt, boardCenterX, isLandscape ? 430 : 535);
 
           for (let n = 1; n <= 4; n++) {
-            const cx = canvas.width / 2 + (n - 2.5) * 86;
-            const cy = 615;
+            const cx = boardCenterX + (n - 2.5) * 86;
+            const cy = isLandscape ? 510 : 615;
             ctx.beginPath();
             ctx.arc(cx, cy, n === step ? 32 : 28, 0, Math.PI * 2);
             ctx.fillStyle = n <= step ? '#F59E0B' : '#FFFFFF';
@@ -753,10 +765,30 @@ export async function exportRhythmVideo(
           }
         } else {
           if (row1) {
-            drawCardRow(ctx, row1, canvas.width / 2, row0Top + 158, 120, 16, 1, 0, false);
+            drawCardRow(
+              ctx,
+              row1,
+              boardCenterX,
+              row0Top + (isLandscape ? 162 : 158),
+              isLandscape ? 124 : 120,
+              16,
+              1,
+              0,
+              false
+            );
           }
           if (row2) {
-            drawCardRow(ctx, row2, canvas.width / 2, row0Top + 302, 108, 14, 2, 0, false);
+            drawCardRow(
+              ctx,
+              row2,
+              boardCenterX,
+              row0Top + (isLandscape ? 308 : 302),
+              isLandscape ? 112 : 108,
+              14,
+              2,
+              0,
+              false
+            );
           }
         }
       }
@@ -769,8 +801,8 @@ export async function exportRhythmVideo(
       drawCharacterCanvas(
         ctx,
         characterId,
-        canvas.width / 2,
-        1120,
+        charCenterX,
+        charBaseY,
         leftStrike,
         rightStrike,
         isFinished,

@@ -35,7 +35,7 @@ import { SongPicker } from './components/SongPicker';
 import { CelebrationOverlay } from './components/CelebrationOverlay';
 import { soundEngine } from './utils/audioEngine';
 import { loadYouTubeIframeAPI, type YTPlayerInstance } from './utils/youtubePlayer';
-import { exportRhythmVideo } from './utils/videoExporter';
+import { exportRhythmVideo, type VideoOrientation } from './utils/videoExporter';
 
 interface NoteHitEvent {
   id: number;
@@ -81,6 +81,7 @@ export function App() {
   const [localAudioUrl, setLocalAudioUrl] = useState<string | null>(null);
 
   // Video export state
+  const [videoOrientation, setVideoOrientation] = useState<VideoOrientation>('portrait');
   const [isExportingVideo, setIsExportingVideo] = useState<boolean>(false);
   const [exportProgress, setExportProgress] = useState<number>(0);
   const [exportStatusText, setExportStatusText] = useState<string>('');
@@ -781,6 +782,7 @@ export function App() {
         effectiveMeasures,
         characterId,
         stickAssistSound,
+        orientation: videoOrientation,
         fadeDurationSec: FADE_OUT_SECONDS,
         signal: controller.signal,
         onProgress: (pct, label) => {
@@ -1007,16 +1009,44 @@ export function App() {
                 리듬 편집
               </button>
 
-              <button
-                type="button"
-                disabled={!chart || isLoadingSong || isExportingVideo}
-                onClick={() => void handleExportVideo()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#3B82F6] hover:bg-[#2563EB] disabled:opacity-50 text-white text-xs font-bold shadow-sm cursor-pointer"
-                title="선택한 길이와 페이드아웃이 적용된 9:16 리듬 영상을 저장합니다"
-              >
-                <Video className="w-3.5 h-3.5" />
-                동영상 저장
-              </button>
+              <div className="inline-flex items-center rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] p-0.5">
+                <button
+                  type="button"
+                  disabled={isExportingVideo}
+                  onClick={() => setVideoOrientation('portrait')}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    videoOrientation === 'portrait'
+                      ? 'bg-white text-[#1E3A8A] shadow-xs'
+                      : 'text-[#64748B] hover:text-[#1E3A8A]'
+                  }`}
+                  title="세로 9:16 쇼츠 포맷 (720×1280)"
+                >
+                  세로
+                </button>
+                <button
+                  type="button"
+                  disabled={isExportingVideo}
+                  onClick={() => setVideoOrientation('landscape')}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    videoOrientation === 'landscape'
+                      ? 'bg-white text-[#1E3A8A] shadow-xs'
+                      : 'text-[#64748B] hover:text-[#1E3A8A]'
+                  }`}
+                  title="가로 16:9 와이드 포맷 (1280×720)"
+                >
+                  가로
+                </button>
+                <button
+                  type="button"
+                  disabled={!chart || isLoadingSong || isExportingVideo}
+                  onClick={() => void handleExportVideo()}
+                  className="ml-0.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#3B82F6] hover:bg-[#2563EB] disabled:opacity-50 text-white text-xs font-bold shadow-xs cursor-pointer"
+                  title="선택한 길이, 포맷, 페이드아웃이 적용된 리듬 영상을 저장합니다"
+                >
+                  <Video className="w-3.5 h-3.5" />
+                  동영상 저장
+                </button>
+              </div>
             </div>
           </div>
 
