@@ -32,6 +32,8 @@ export interface YTPlayerInstance {
   seekTo: (seconds: number, allowSeekAhead?: boolean) => void;
   getCurrentTime: () => number;
   getPlayerState: () => number;
+  setVolume: (volume: number) => void;
+  getVolume: () => number;
   destroy: () => void;
 }
 

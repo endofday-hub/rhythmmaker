@@ -22,7 +22,7 @@ WIKIMEDIA_FILES: dict[str, str] = {
     "turkish-march": "File:Mozart_-_Piano_Sonata_No._11_in_A_major_-_III._Allegro_(Turkish_March).ogg",
 }
 
-MAX_CLIP_SECONDS = 65
+MAX_CLIP_SECONDS = 130
 
 
 def resolve_wikimedia_url(file_title: str) -> str:
@@ -75,13 +75,16 @@ def download_and_convert_to_mp3(source_url: str, target_mp3: Path) -> None:
 
 
 def main() -> None:
+    force_refresh = "--force" in sys.argv
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     CHARTS_DIR.mkdir(parents=True, exist_ok=True)
+    frontend_audio_dir = BACKEND_DIR.parent / "frontend" / "public" / "audio"
+    frontend_audio_dir.mkdir(parents=True, exist_ok=True)
 
     for meta in PRESET_DEFINITIONS:
         song_id = meta["id"]
         mp3_path = AUDIO_DIR / meta["filename"]
-        if not mp3_path.exists():
+        if force_refresh or not mp3_path.exists():
             wiki_title = WIKIMEDIA_FILES[song_id]
             print(f"[{song_id}] Resolving {wiki_title}...")
             url = resolve_wikimedia_url(wiki_title)
@@ -89,6 +92,8 @@ def main() -> None:
             download_and_convert_to_mp3(url, mp3_path)
         else:
             print(f"[{song_id}] MP3 already exists, skipping download.")
+
+        (frontend_audio_dir / meta["filename"]).write_bytes(mp3_path.read_bytes())
 
         for diff in ("easy", "medium", "hard"):
             chart_path = CHARTS_DIR / f"{song_id}_{diff}.json"

@@ -5,9 +5,9 @@
   "sourceType": "preset",
   "audioUrl": "/audio/mountain_king.mp3",
   "youtubeId": null,
-  "bpm": 107.7,
+  "bpm": 112.3,
   "timeSignature": "4/4",
-  "durationSec": 65.0,
+  "durationSec": 129.99,
   "countInBeats": 4,
   "countInPrompt": "스틱을 준비하세요!",
   "firstBeatTime": 6.757,
@@ -18,14 +18,14 @@
       "index": 0,
       "cards": [
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "left",
           "time": 6.757,
           "duration": 0.5805
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 7.3375,
@@ -33,13 +33,13 @@
         },
         {
           "type": "eighth_pair",
-          "accent": true,
-          "hand": "both",
+          "accent": false,
+          "hand": "left",
           "time": 7.8948,
           "duration": 0.5805
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 8.4753,
@@ -98,17 +98,17 @@
           "duration": 0.5573
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "left",
           "time": 12.3995,
-          "duration": 0.5573
+          "duration": 0.5805
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
-          "time": 12.9567,
+          "time": 12.98,
           "duration": 0.5341
         }
       ]
@@ -120,15 +120,15 @@
           "type": "eighth_pair",
           "accent": false,
           "hand": "left",
-          "time": 13.4908,
+          "time": 13.514,
           "duration": 0.5805
         },
         {
           "type": "eighth_pair",
           "accent": false,
           "hand": "right",
-          "time": 14.0713,
-          "duration": 0.5573
+          "time": 14.0945,
+          "duration": 0.5341
         },
         {
           "type": "eighth_pair",
@@ -157,21 +157,21 @@
           "duration": 0.5805
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 16.3236,
-          "duration": 0.5108
+          "duration": 0.5341
         },
         {
           "type": "eighth_pair",
           "accent": false,
           "hand": "left",
-          "time": 16.8345,
-          "duration": 0.5805
+          "time": 16.8577,
+          "duration": 0.5573
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 17.415,
@@ -201,14 +201,14 @@
           "accent": false,
           "hand": "left",
           "time": 19.0636,
-          "duration": 0.5341
+          "duration": 0.5573
         },
         {
           "type": "eighth_pair",
           "accent": false,
           "hand": "right",
-          "time": 19.5976,
-          "duration": 0.5341
+          "time": 19.6209,
+          "duration": 0.5108
         }
       ]
     },
@@ -230,14 +230,14 @@
           "duration": 0.5573
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "left",
           "time": 21.2695,
           "duration": 0.5573
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 21.8268,
@@ -250,8 +250,8 @@
       "cards": [
         {
           "type": "eighth_pair",
-          "accent": true,
-          "hand": "both",
+          "accent": false,
+          "hand": "left",
           "time": 22.384,
           "duration": 0.5573
         },
@@ -267,13 +267,13 @@
           "accent": false,
           "hand": "left",
           "time": 23.4754,
-          "duration": 0.5573
+          "duration": 0.5805
         },
         {
           "type": "eighth_pair",
           "accent": false,
           "hand": "right",
-          "time": 24.0327,
+          "time": 24.0559,
           "duration": 0.5573
         }
       ]
@@ -285,15 +285,15 @@
           "type": "eighth_pair",
           "accent": false,
           "hand": "left",
-          "time": 24.5899,
+          "time": 24.6132,
           "duration": 0.5573
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
-          "time": 25.1472,
-          "duration": 0.5573
+          "time": 25.1704,
+          "duration": 0.5341
         },
         {
           "type": "eighth_pair",
@@ -340,7 +340,7 @@
           "accent": false,
           "hand": "right",
           "time": 28.4677,
-          "duration": 0.5108
+          "duration": 0.5341
         }
       ]
     },
@@ -351,25 +351,25 @@
           "type": "eighth_pair",
           "accent": false,
           "hand": "left",
-          "time": 28.9785,
-          "duration": 0.5805
+          "time": 29.0017,
+          "duration": 0.5573
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 29.559,
-          "duration": 0.5108
+          "duration": 0.5341
         },
         {
           "type": "eighth_pair",
           "accent": false,
           "hand": "left",
-          "time": 30.0698,
-          "duration": 0.6269
+          "time": 30.0931,
+          "duration": 0.6037
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 30.6968,
@@ -402,7 +402,7 @@
           "duration": 0.5805
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 32.9259,
@@ -421,7 +421,7 @@
           "duration": 0.5805
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 34.0405,
@@ -435,7 +435,7 @@
           "duration": 0.5805
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 35.1782,
@@ -468,7 +468,7 @@
           "duration": 0.5573
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 37.3841,
@@ -484,14 +484,14 @@
           "accent": false,
           "hand": "left",
           "time": 37.9182,
-          "duration": 0.5805
+          "duration": 0.6037
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
-          "time": 38.4987,
-          "duration": 0.5805
+          "time": 38.5219,
+          "duration": 0.5573
         },
         {
           "type": "eighth_pair",
@@ -528,17 +528,17 @@
         },
         {
           "type": "eighth_pair",
-          "accent": true,
-          "hand": "both",
+          "accent": false,
+          "hand": "left",
           "time": 41.378,
           "duration": 0.5573
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 41.9352,
-          "duration": 0.5341
+          "duration": 0.5573
         }
       ]
     },
@@ -546,14 +546,14 @@
       "index": 16,
       "cards": [
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "left",
-          "time": 42.4693,
-          "duration": 0.6037
+          "time": 42.4925,
+          "duration": 0.5805
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 43.073,
@@ -613,8 +613,8 @@
       "cards": [
         {
           "type": "eighth_pair",
-          "accent": true,
-          "hand": "both",
+          "accent": false,
+          "hand": "left",
           "time": 46.9507,
           "duration": 0.5805
         },
@@ -626,14 +626,14 @@
           "duration": 0.5341
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "left",
           "time": 48.0653,
           "duration": 0.5805
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 48.6458,
@@ -666,7 +666,7 @@
           "duration": 0.5805
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 50.8981,
@@ -685,7 +685,7 @@
           "duration": 0.6037
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 52.0127,
@@ -699,7 +699,7 @@
           "duration": 0.5805
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "right",
           "time": 53.1273,
@@ -758,7 +758,7 @@
           "duration": 0.5573
         },
         {
-          "type": "eighth_pair",
+          "type": "quarter",
           "accent": false,
           "hand": "left",
           "time": 56.9818,
@@ -769,7 +769,7 @@
           "accent": false,
           "hand": "right",
           "time": 57.539,
-          "duration": 0.5341
+          "duration": 0.5573
         }
       ]
     },
@@ -780,8 +780,8 @@
           "type": "eighth_pair",
           "accent": false,
           "hand": "left",
-          "time": 58.0731,
-          "duration": 0.5573
+          "time": 58.0963,
+          "duration": 0.5341
         },
         {
           "type": "eighth_pair",
@@ -821,14 +821,14 @@
           "accent": false,
           "hand": "right",
           "time": 60.7434,
-          "duration": 0.5108
+          "duration": 0.5341
         },
         {
           "type": "eighth_pair",
           "accent": false,
           "hand": "left",
-          "time": 61.2542,
-          "duration": 0.5573
+          "time": 61.2775,
+          "duration": 0.5341
         },
         {
           "type": "eighth_pair",
@@ -865,10 +865,1066 @@
         },
         {
           "type": "eighth_pair",
-          "accent": true,
-          "hand": "both",
+          "accent": false,
+          "hand": "right",
           "time": 63.9013,
           "duration": 0.5108
+        }
+      ]
+    },
+    {
+      "index": 26,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 64.4122,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 64.923,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 65.4571,
+          "duration": 0.5108
+        },
+        {
+          "type": "quarter",
+          "accent": false,
+          "hand": "right",
+          "time": 65.9679,
+          "duration": 0.5108
+        }
+      ]
+    },
+    {
+      "index": 27,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 66.4787,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 66.9896,
+          "duration": 0.4876
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 67.4772,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 67.988,
+          "duration": 0.5108
+        }
+      ]
+    },
+    {
+      "index": 28,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 68.4989,
+          "duration": 0.4876
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 68.9865,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 69.4973,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 70.0082,
+          "duration": 0.5108
+        }
+      ]
+    },
+    {
+      "index": 29,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 70.519,
+          "duration": 0.4876
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 71.0066,
+          "duration": 0.4876
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 71.4942,
+          "duration": 0.4876
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 71.9819,
+          "duration": 0.4876
+        }
+      ]
+    },
+    {
+      "index": 30,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 72.4695,
+          "duration": 0.4876
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 72.9571,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 73.4679,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 73.9788,
+          "duration": 0.5108
+        }
+      ]
+    },
+    {
+      "index": 31,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 74.4896,
+          "duration": 0.4876
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 74.9772,
+          "duration": 0.4644
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 75.4416,
+          "duration": 0.4876
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 75.9293,
+          "duration": 0.4876
+        }
+      ]
+    },
+    {
+      "index": 32,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 76.4169,
+          "duration": 0.4876
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 76.9045,
+          "duration": 0.4644
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 77.3689,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 77.8797,
+          "duration": 0.4644
+        }
+      ]
+    },
+    {
+      "index": 33,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 78.3441,
+          "duration": 0.4876
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 78.8317,
+          "duration": 0.4644
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 79.2961,
+          "duration": 0.4644
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 79.7605,
+          "duration": 0.4644
+        }
+      ]
+    },
+    {
+      "index": 34,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 80.2249,
+          "duration": 0.4876
+        },
+        {
+          "type": "quarter",
+          "accent": false,
+          "hand": "right",
+          "time": 80.7126,
+          "duration": 0.4412
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 81.1537,
+          "duration": 0.4644
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 81.6181,
+          "duration": 0.4876
+        }
+      ]
+    },
+    {
+      "index": 35,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 82.1058,
+          "duration": 0.4644
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 82.5702,
+          "duration": 0.4876
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 83.0578,
+          "duration": 0.4412
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 83.499,
+          "duration": 0.4644
+        }
+      ]
+    },
+    {
+      "index": 36,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 83.9634,
+          "duration": 0.4644
+        },
+        {
+          "type": "quarter",
+          "accent": false,
+          "hand": "right",
+          "time": 84.4278,
+          "duration": 0.4412
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 84.8689,
+          "duration": 0.4644
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 85.3333,
+          "duration": 0.4412
+        }
+      ]
+    },
+    {
+      "index": 37,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 85.7745,
+          "duration": 0.4412
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 86.2157,
+          "duration": 0.4412
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 86.6569,
+          "duration": 0.4412
+        },
+        {
+          "type": "quarter",
+          "accent": false,
+          "hand": "right",
+          "time": 87.098,
+          "duration": 0.4412
+        }
+      ]
+    },
+    {
+      "index": 38,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 87.5392,
+          "duration": 0.4412
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 87.9804,
+          "duration": 0.4412
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 88.4216,
+          "duration": 0.4644
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 88.886,
+          "duration": 0.6037
+        }
+      ]
+    },
+    {
+      "index": 39,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 89.4897,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 90.0238,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 90.5578,
+          "duration": 0.4412
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 90.999,
+          "duration": 0.4412
+        }
+      ]
+    },
+    {
+      "index": 40,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 91.4402,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 91.9742,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 92.5083,
+          "duration": 0.5805
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 93.0888,
+          "duration": 0.5341
+        }
+      ]
+    },
+    {
+      "index": 41,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 93.6229,
+          "duration": 0.5573
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 94.1801,
+          "duration": 0.5573
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 94.7374,
+          "duration": 0.4412
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 95.1786,
+          "duration": 0.418
+        }
+      ]
+    },
+    {
+      "index": 42,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 95.5966,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 96.1074,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 96.6182,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 97.1291,
+          "duration": 0.5573
+        }
+      ]
+    },
+    {
+      "index": 43,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 97.6863,
+          "duration": 0.5573
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 98.2436,
+          "duration": 0.5573
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 98.8009,
+          "duration": 0.5573
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 99.3582,
+          "duration": 0.5108
+        }
+      ]
+    },
+    {
+      "index": 44,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 99.869,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 100.3799,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 100.9139,
+          "duration": 0.5805
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 101.4944,
+          "duration": 0.5341
+        }
+      ]
+    },
+    {
+      "index": 45,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 102.0285,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 102.5625,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 103.0966,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 103.6074,
+          "duration": 0.5108
+        }
+      ]
+    },
+    {
+      "index": 46,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 104.1183,
+          "duration": 0.4876
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 104.6059,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 105.14,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 105.674,
+          "duration": 0.5108
+        }
+      ]
+    },
+    {
+      "index": 47,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 106.1849,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 106.6957,
+          "duration": 0.4876
+        },
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 107.1833,
+          "duration": 0.4876
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 107.6709,
+          "duration": 0.5108
+        }
+      ]
+    },
+    {
+      "index": 48,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 108.1818,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 108.7158,
+          "duration": 0.5573
+        },
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 109.2731,
+          "duration": 0.5573
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 109.8304,
+          "duration": 0.5573
+        }
+      ]
+    },
+    {
+      "index": 49,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 110.3877,
+          "duration": 0.5573
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 110.9449,
+          "duration": 0.5573
+        },
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 111.5022,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 112.0363,
+          "duration": 0.5108
+        }
+      ]
+    },
+    {
+      "index": 50,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 112.5471,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 113.058,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 113.592,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 114.1261,
+          "duration": 0.4876
+        }
+      ]
+    },
+    {
+      "index": 51,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 114.6137,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 115.1245,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 115.6354,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 116.1462,
+          "duration": 0.5341
+        }
+      ]
+    },
+    {
+      "index": 52,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 116.6803,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 117.1911,
+          "duration": 0.5573
+        },
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 117.7484,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 118.2824,
+          "duration": 0.5573
+        }
+      ]
+    },
+    {
+      "index": 53,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 118.8397,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 119.3738,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 119.9078,
+          "duration": 0.5573
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 120.4651,
+          "duration": 0.5341
+        }
+      ]
+    },
+    {
+      "index": 54,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 120.9992,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 121.51,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 122.0209,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 122.5317,
+          "duration": 0.5341
+        }
+      ]
+    },
+    {
+      "index": 55,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 123.0658,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 123.5998,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 124.1339,
+          "duration": 0.5573
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 124.6912,
+          "duration": 0.5108
+        }
+      ]
+    },
+    {
+      "index": 56,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 125.202,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 125.7128,
+          "duration": 0.5805
+        },
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 126.2933,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 126.8042,
+          "duration": 0.5108
+        }
+      ]
+    },
+    {
+      "index": 57,
+      "cards": [
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 127.315,
+          "duration": 0.5341
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "right",
+          "time": 127.8491,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": false,
+          "hand": "left",
+          "time": 128.3599,
+          "duration": 0.5108
+        },
+        {
+          "type": "eighth_pair",
+          "accent": true,
+          "hand": "both",
+          "time": 128.8707,
+          "duration": 0.5343
         }
       ]
     }

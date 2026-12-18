@@ -10,16 +10,21 @@ import {
   Gamepad2,
   Eye,
   Loader2,
+  Video,
+  Clock,
+  X,
 } from 'lucide-react';
 import type {
   CharacterId,
   DifficultyType,
   HitFeedback,
+  Measure,
   PlayStats,
   PracticeMode,
   PresetSongSummary,
   RhythmChart,
 } from './types/rhythm';
+import { BrandLogo } from './components/BrandLogo';
 import { RhythmBoard } from './components/RhythmBoard';
 import { RhythmCharacter } from './components/characters/RhythmCharacter';
 import { CharacterSelector } from './components/CharacterSelector';
@@ -27,6 +32,7 @@ import { SongPicker } from './components/SongPicker';
 import { CelebrationOverlay } from './components/CelebrationOverlay';
 import { soundEngine } from './utils/audioEngine';
 import { loadYouTubeIframeAPI, type YTPlayerInstance } from './utils/youtubePlayer';
+import { exportRhythmVideo } from './utils/videoExporter';
 
 interface NoteHitEvent {
   id: number;
@@ -36,6 +42,16 @@ interface NoteHitEvent {
 }
 
 type PlayerPhase = 'idle' | 'countin' | 'playing' | 'paused' | 'finished';
+
+const DURATION_OPTIONS: Array<{ label: string; value: number | null }> = [
+  { label: '30초', value: 30 },
+  { label: '1분', value: 60 },
+  { label: '1분 30초', value: 90 },
+  { label: '2분', value: 120 },
+  { label: '전체', value: null },
+];
+
+const FADE_OUT_SECONDS = 3.0;
 
 const EMPTY_STATS: PlayStats = {
   perfect: 0,
@@ -50,6 +66,7 @@ export function App() {
   const [presets, setPresets] = useState<PresetSongSummary[]>([]);
   const [chart, setChart] = useState<RhythmChart | null>(null);
   const [difficulty, setDifficulty] = useState<DifficultyType>('medium');
+  const [durationLimitSec, setDurationLimitSec] = useState<number | null>(60);
   const [practiceMode, setPracticeMode] = useState<PracticeMode>('guide');
   const [characterId, setCharacterId] = useState<CharacterId>('nutcracker');
   const [stickAssistSound, setStickAssistSound] = useState<boolean>(false);
@@ -57,7 +74,14 @@ export function App() {
 
   const [isLoadingSong, setIsLoadingSong] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [localAudioUrl, setLocalAudioUrl] = useState<string | null>(null);
+
+  // Video export state
+  const [isExportingVideo, setIsExportingVideo] = useState<boolean>(false);
+  const [exportProgress, setExportProgress] = useState<number>(0);
+  const [exportStatusText, setExportStatusText] = useState<string>('');
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   // Playback state
   const [phase, setPhase] = useState<PlayerPhase>('idle');
@@ -89,12 +113,35 @@ export function App() {
   const rightTimeoutRef = useRef<number | null>(null);
   const feedbackSeqRef = useRef<number>(0);
 
-  // Flatten chart measures into individual note hit timestamps
+  // Trim measures to selected song duration & add finale accent on the last beat
+  const effectiveMeasures = useMemo<Measure[]>(() => {
+    if (!chart || chart.measures.length === 0) return [];
+    if (durationLimitSec === null) return chart.measures;
+
+    const sliced = chart.measures.filter((m) => m.cards[0].time < durationLimitSec);
+    const chosen = sliced.length > 0 ? sliced : [chart.measures[0]];
+    const cloned = chosen.map((m, idx) => {
+      if (idx !== chosen.length - 1) return m;
+      const cards = m.cards.map((c, bIdx) => {
+        if (bIdx !== m.cards.length - 1) return c;
+        return {
+          ...c,
+          type: c.type === 'rest' ? ('quarter' as const) : c.type,
+          accent: true,
+          hand: 'both' as const,
+        };
+      });
+      return { ...m, cards };
+    });
+    return cloned;
+  }, [chart, durationLimitSec]);
+
+  // Flatten effective measures into individual note hit timestamps
   const noteEvents = useMemo<NoteHitEvent[]>(() => {
-    if (!chart) return [];
+    if (effectiveMeasures.length === 0) return [];
     const list: NoteHitEvent[] = [];
     let seq = 0;
-    chart.measures.forEach((measure) => {
+    effectiveMeasures.forEach((measure) => {
       measure.cards.forEach((card, beatIdx) => {
         if (card.type === 'rest') return;
         if (card.type === 'quarter') {
@@ -121,7 +168,20 @@ export function App() {
       });
     });
     return list;
-  }, [chart]);
+  }, [effectiveMeasures]);
+
+  const restoreMediaVolume = useCallback(() => {
+    if (audioRef.current) {
+      audioRef.current.volume = 1.0;
+    }
+    if (ytPlayerRef.current) {
+      try {
+        ytPlayerRef.current.setVolume(100);
+      } catch {
+        // ignore if player is still initializing
+      }
+    }
+  }, []);
 
   const stopAllTimersAndMedia = useCallback(() => {
     if (rafRef.current !== null) {
@@ -144,7 +204,8 @@ export function App() {
         // ignore if player is still initializing
       }
     }
-  }, []);
+    restoreMediaVolume();
+  }, [restoreMediaVolume]);
 
   const resetPlaybackState = useCallback(() => {
     stopAllTimersAndMedia();
@@ -177,7 +238,7 @@ export function App() {
       })
       .catch(() => {
         if (active) {
-          setErrorMsg('백엔드 API 서버(포트 8000)에 연결할 수 없습니다.');
+          setErrorMsg('백엔드 API 서버에 연결할 수 없습니다.');
         }
       });
     return () => {
@@ -190,6 +251,7 @@ export function App() {
     async (songId: string, diff: DifficultyType) => {
       setIsLoadingSong(true);
       setErrorMsg(null);
+      setNoticeMsg(null);
       resetPlaybackState();
       if (localAudioUrl) {
         URL.revokeObjectURL(localAudioUrl);
@@ -217,6 +279,7 @@ export function App() {
     async (url: string) => {
       setIsLoadingSong(true);
       setErrorMsg(null);
+      setNoticeMsg(null);
       resetPlaybackState();
       if (localAudioUrl) {
         URL.revokeObjectURL(localAudioUrl);
@@ -248,6 +311,7 @@ export function App() {
     async (file: File) => {
       setIsLoadingSong(true);
       setErrorMsg(null);
+      setNoticeMsg(null);
       resetPlaybackState();
       try {
         const formData = new FormData();
@@ -349,6 +413,17 @@ export function App() {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
+    if (audioRef.current && !audioRef.current.paused) {
+      audioRef.current.pause();
+    }
+    if (ytPlayerRef.current) {
+      try {
+        ytPlayerRef.current.pauseVideo();
+      } catch {
+        // ignore
+      }
+    }
+    restoreMediaVolume();
     setPhase('finished');
     soundEngine.playCelebration();
     void confetti({
@@ -356,7 +431,7 @@ export function App() {
       spread: 75,
       origin: { y: 0.55 },
     });
-  }, []);
+  }, [restoreMediaVolume]);
 
   const getMediaTime = useCallback((): number => {
     if (chart?.youtubeId && ytPlayerRef.current) {
@@ -372,32 +447,40 @@ export function App() {
     return 0;
   }, [chart?.youtubeId]);
 
-  // Main 60fps synchronization loop
+  // Main 60fps synchronization + end fade-out loop
   useEffect(() => {
-    if (phase !== 'playing' || !chart || chart.measures.length === 0) {
+    if (phase !== 'playing' || !chart || effectiveMeasures.length === 0) {
       return;
     }
 
-    const lastMeasure = chart.measures[chart.measures.length - 1];
+    const lastMeasure = effectiveMeasures[effectiveMeasures.length - 1];
     const lastCard = lastMeasure.cards[lastMeasure.cards.length - 1];
     const chartEndTime = lastCard.time + lastCard.duration;
+    const fadeStart = Math.max(0, chartEndTime - Math.min(FADE_OUT_SECONDS, chartEndTime * 0.45));
 
     const tick = () => {
       const rawTime = getMediaTime();
       const t = rawTime + syncOffsetMs / 1000;
 
-      // Check track end
-      if (t >= chartEndTime + 0.15) {
-        if (audioRef.current && !audioRef.current.paused) {
-          audioRef.current.pause();
+      // Smooth fade-out over the last ~3 seconds
+      if (t >= fadeStart) {
+        const vol = Math.max(0, Math.min(1, (chartEndTime - t) / Math.max(0.2, chartEndTime - fadeStart)));
+        if (audioRef.current) {
+          audioRef.current.volume = vol;
         }
         if (ytPlayerRef.current) {
           try {
-            ytPlayerRef.current.pauseVideo();
+            ytPlayerRef.current.setVolume(Math.round(vol * 100));
           } catch {
             // ignore
           }
         }
+      } else {
+        restoreMediaVolume();
+      }
+
+      // Check track end
+      if (t >= chartEndTime + 0.12) {
         finishTrack();
         return;
       }
@@ -407,8 +490,8 @@ export function App() {
       let foundBeat = 0;
       let prog = 0;
 
-      for (let m = 0; m < chart.measures.length; m++) {
-        const cards = chart.measures[m].cards;
+      for (let m = 0; m < effectiveMeasures.length; m++) {
+        const cards = effectiveMeasures[m].cards;
         const mStart = cards[0].time;
         const mEnd = cards[cards.length - 1].time + cards[cards.length - 1].duration;
         if (t < mStart) {
@@ -478,24 +561,27 @@ export function App() {
     };
   }, [
     chart,
+    effectiveMeasures,
     finishTrack,
     getMediaTime,
     noteEvents,
     phase,
     practiceMode,
+    restoreMediaVolume,
     stickAssistSound,
     syncOffsetMs,
     triggerStrikeAnimation,
   ]);
 
   const startMediaPlayback = useCallback(() => {
+    restoreMediaVolume();
     setPhase('playing');
     if (chart?.youtubeId && ytPlayerRef.current) {
       ytPlayerRef.current.playVideo();
     } else if (audioRef.current) {
       void audioRef.current.play();
     }
-  }, [chart?.youtubeId]);
+  }, [chart?.youtubeId, restoreMediaVolume]);
 
   const handlePlayOrResume = useCallback(() => {
     if (!chart) return;
@@ -555,6 +641,54 @@ export function App() {
     if (ytPlayerRef.current) ytPlayerRef.current.pauseVideo();
   }, [phase, resetPlaybackState]);
 
+  const handleChangeDuration = (nextVal: number | null) => {
+    setDurationLimitSec(nextVal);
+    if (phase !== 'idle') {
+      resetPlaybackState();
+    }
+  };
+
+  // Export rhythm playback as downloadable video
+  const handleExportVideo = async () => {
+    if (!chart || effectiveMeasures.length === 0 || isExportingVideo) return;
+    resetPlaybackState();
+    setErrorMsg(null);
+    setNoticeMsg(null);
+
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+    setIsExportingVideo(true);
+    setExportProgress(0);
+    setExportStatusText('동영상 준비 중...');
+
+    try {
+      const res = await exportRhythmVideo({
+        chart,
+        effectiveMeasures,
+        characterId,
+        stickAssistSound,
+        fadeDurationSec: FADE_OUT_SECONDS,
+        signal: controller.signal,
+        onProgress: (pct, label) => {
+          setExportProgress(pct);
+          setExportStatusText(label);
+        },
+      });
+      setNoticeMsg(
+        res.hadAudioTrack
+          ? `동영상('${res.filename}')을 저장했습니다! (오디오·페이드아웃 포함)`
+          : `동영상('${res.filename}')을 저장했습니다! (유튜브 음원은 브라우저 보안상 스틱 가이드음으로 저장됨)`
+      );
+    } catch (err) {
+      if (err instanceof Error && !err.message.includes('취소')) {
+        setErrorMsg(err.message);
+      }
+    } finally {
+      setIsExportingVideo(false);
+      exportAbortRef.current = null;
+    }
+  };
+
   // Interactive Play mode hit handler (keyboard or tap pad)
   const handleUserStrike = useCallback(
     (hand: 'left' | 'right') => {
@@ -603,7 +737,7 @@ export function App() {
     [getMediaTime, noteEvents, phase, practiceMode, syncOffsetMs, triggerStrikeAnimation]
   );
 
-  // Keyboard shortcuts for Play mode (J / LeftArrow = Left Stick, K / RightArrow / Space = Right Stick)
+  // Keyboard shortcuts for Play mode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -625,13 +759,22 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handlePlayOrResume, handleUserStrike, phase]);
 
-  const activeCard = chart?.measures[currentMeasureIndex]?.cards[currentBeatIndex];
-  const isCharacterResting =
-    phase === 'playing' && activeCard?.type === 'rest';
+  const activeCard = effectiveMeasures[currentMeasureIndex]?.cards[currentBeatIndex];
+  const isCharacterResting = phase === 'playing' && activeCard?.type === 'rest';
+
+  const effectiveDurationLabel = useMemo(() => {
+    if (effectiveMeasures.length === 0) return '0초';
+    const last = effectiveMeasures[effectiveMeasures.length - 1];
+    const lastC = last.cards[last.cards.length - 1];
+    const sec = Math.round(lastC.time + lastC.duration);
+    const mins = Math.floor(sec / 60);
+    const rem = sec % 60;
+    return mins > 0 ? `${mins}분 ${rem > 0 ? `${rem}초` : ''}` : `${rem}초`;
+  }, [effectiveMeasures]);
 
   return (
     <div className="relative min-h-screen bg-[#FBF6EA] text-[#1A2B4B] pb-14 overflow-hidden">
-      {/* Playful corner blobs & floating music doodles matching reference video */}
+      {/* Playful corner blobs matching reference video */}
       <div className="pointer-events-none fixed -top-24 -left-24 w-64 h-64 rounded-full bg-[#FDE68A]/55 blur-sm" />
       <div className="pointer-events-none fixed -top-16 -right-16 w-56 h-56 rounded-full bg-[#BFDBFE]/45 blur-sm" />
       <div className="pointer-events-none fixed -bottom-24 -left-20 w-64 h-64 rounded-full bg-[#BBF7D0]/45 blur-sm" />
@@ -640,18 +783,14 @@ export function App() {
       <div className="relative z-10 max-w-5xl mx-auto px-4 pt-5 sm:pt-7 space-y-5">
         {/* Top Brand & Song Header */}
         <header className="flex flex-col items-center text-center">
-          <div className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight flex items-center gap-1.5">
-            <span className="text-[#1A2B4B]">Rhythm</span>
-            <span className="text-[#F07B3F]">Flow</span>
-            <span className="text-[#3B82F6]">Lab</span>
-          </div>
+          <BrandLogo />
           {chart && (
-            <div className="mt-1.5">
+            <div className="mt-2">
               <h1 className="font-display text-xl sm:text-2xl font-bold text-[#1A2B4B]">
                 {chart.title}
               </h1>
               <p className="text-xs sm:text-sm text-[#64748B] font-medium">
-                {chart.composer} · {Math.round(chart.bpm)} BPM · {chart.measures.length}마디
+                {chart.composer} · {Math.round(chart.bpm)} BPM · {effectiveMeasures.length}마디 ({effectiveDurationLabel})
               </p>
             </div>
           )}
@@ -660,7 +799,7 @@ export function App() {
         {/* Main Practice Stage Card */}
         <section className="relative bg-[#FCF9F2]/95 border-2 border-[#E7DFC8] rounded-[32px] p-4 sm:p-6 shadow-[0_12px_36px_rgba(26,43,75,0.08)]">
           {/* Practice Mode & Playback Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 mb-4 pb-3 border-b border-[#EFE8D6]">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 mb-3 pb-3 border-b border-[#EFE8D6]">
             {/* Practice Mode Switcher */}
             <div className="flex items-center gap-1 bg-[#F2EBDA] p-1 rounded-xl">
               <button
@@ -689,7 +828,7 @@ export function App() {
               </button>
             </div>
 
-            {/* Playback & Assist Controls */}
+            {/* Playback & Export Controls */}
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -717,7 +856,7 @@ export function App() {
               ) : (
                 <button
                   type="button"
-                  disabled={!chart || isLoadingSong}
+                  disabled={!chart || isLoadingSong || isExportingVideo}
                   onClick={handlePlayOrResume}
                   className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#F07B3F] hover:bg-[#DF6A2F] disabled:opacity-50 text-white text-xs font-bold shadow-sm cursor-pointer"
                 >
@@ -728,15 +867,97 @@ export function App() {
 
               <button
                 type="button"
-                disabled={!chart}
+                disabled={!chart || isExportingVideo}
                 onClick={resetPlaybackState}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F5EFE0] border border-[#DFD8C5] text-xs font-bold text-[#475569] cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F5EFE0] disabled:opacity-50 border border-[#DFD8C5] text-xs font-bold text-[#475569] cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 처음으로
               </button>
+
+              <button
+                type="button"
+                disabled={!chart || isLoadingSong || isExportingVideo}
+                onClick={() => void handleExportVideo()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#3B82F6] hover:bg-[#2563EB] disabled:opacity-50 text-white text-xs font-bold shadow-sm cursor-pointer"
+                title="선택한 길이와 페이드아웃이 적용된 9:16 리듬 영상을 저장합니다"
+              >
+                <Video className="w-3.5 h-3.5" />
+                동영상 저장
+              </button>
             </div>
           </div>
+
+          {/* Song Duration Selector Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-[#EFE8D6] text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 font-bold text-[#475569] mr-1">
+                <Clock className="w-3.5 h-3.5 text-[#F07B3F]" />
+                노래 길이
+              </span>
+              {DURATION_OPTIONS.map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  disabled={isExportingVideo}
+                  onClick={() => handleChangeDuration(opt.value)}
+                  className={`px-2.5 py-1 rounded-lg font-bold border transition-all cursor-pointer ${
+                    durationLimitSec === opt.value
+                      ? 'bg-[#1A2B4B] text-white border-[#1A2B4B]'
+                      : 'bg-white text-[#475569] border-[#DFD8C5] hover:bg-[#F5EFE0]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] font-medium text-[#64748B]">
+              종료 3초 전 자동 페이드아웃 적용
+            </span>
+          </div>
+
+          {/* Video Export Progress Banner */}
+          {isExportingVideo && (
+            <div className="mb-4 p-3.5 rounded-2xl bg-[#EFF6FF] border-2 border-[#BFDBFE] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex-1 space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-bold text-[#1E3A8A]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    {exportStatusText}
+                  </span>
+                  <span>{exportProgress}%</span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-white overflow-hidden">
+                  <div
+                    className="h-full bg-[#3B82F6] transition-all duration-150"
+                    style={{ width: `${exportProgress}%` }}
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => exportAbortRef.current?.abort()}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-[#BFDBFE] text-xs font-bold text-[#1E3A8A] hover:bg-blue-100 cursor-pointer shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+                취소
+              </button>
+            </div>
+          )}
+
+          {/* Export Notice Banner */}
+          {noticeMsg && !isExportingVideo && (
+            <div className="mb-4 px-4 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 flex items-center justify-between gap-2">
+              <span>{noticeMsg}</span>
+              <button
+                type="button"
+                onClick={() => setNoticeMsg(null)}
+                className="text-emerald-700 hover:text-emerald-950 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
 
           {/* Interactive Score Banner (Play mode only) */}
           {practiceMode === 'play' && phase !== 'finished' && (
@@ -769,7 +990,7 @@ export function App() {
                 />
               ) : (
                 <RhythmBoard
-                  measures={chart.measures}
+                  measures={effectiveMeasures}
                   currentMeasureIndex={currentMeasureIndex}
                   currentBeatIndex={currentBeatIndex}
                   beatProgress={beatProgress}
