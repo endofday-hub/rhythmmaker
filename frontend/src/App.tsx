@@ -13,8 +13,10 @@ import {
   Video,
   Clock,
   X,
+  Pencil,
 } from 'lucide-react';
 import type {
+  BeatCard,
   CharacterId,
   DifficultyType,
   HitFeedback,
@@ -26,6 +28,7 @@ import type {
 } from './types/rhythm';
 import { BrandLogo } from './components/BrandLogo';
 import { RhythmBoard } from './components/RhythmBoard';
+import { RhythmEditorPanel } from './components/RhythmEditorPanel';
 import { RhythmCharacter } from './components/characters/RhythmCharacter';
 import { CharacterSelector } from './components/CharacterSelector';
 import { SongPicker } from './components/SongPicker';
@@ -83,6 +86,10 @@ export function App() {
   const [exportStatusText, setExportStatusText] = useState<string>('');
   const exportAbortRef = useRef<AbortController | null>(null);
 
+  // Rhythm editor state
+  const [isEditingRhythm, setIsEditingRhythm] = useState<boolean>(false);
+  const [editedMeasures, setEditedMeasures] = useState<Measure[] | null>(null);
+
   // Playback state
   const [phase, setPhase] = useState<PlayerPhase>('idle');
   const [countInStep, setCountInStep] = useState<number>(0);
@@ -113,13 +120,43 @@ export function App() {
   const rightTimeoutRef = useRef<number | null>(null);
   const feedbackSeqRef = useRef<number>(0);
 
+  // Restore saved user edits for the active chart from localStorage
+  useEffect(() => {
+    setIsEditingRhythm(false);
+    if (!chart) {
+      setEditedMeasures(null);
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(`rhythm_edit_${chart.id}`);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Measure[];
+        if (Array.isArray(parsed) && parsed.length === chart.measures.length) {
+          setEditedMeasures(parsed);
+          return;
+        }
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+    setEditedMeasures(null);
+  }, [chart]);
+
+  const baseMeasures = useMemo<Measure[]>(() => {
+    if (!chart) return [];
+    return editedMeasures ?? chart.measures;
+  }, [chart, editedMeasures]);
+
   // Trim measures to selected song duration & add finale accent on the last beat
   const effectiveMeasures = useMemo<Measure[]>(() => {
-    if (!chart || chart.measures.length === 0) return [];
-    if (durationLimitSec === null) return chart.measures;
+    if (baseMeasures.length === 0) return [];
+    if (durationLimitSec === null) return baseMeasures;
 
-    const sliced = chart.measures.filter((m) => m.cards[0].time < durationLimitSec);
-    const chosen = sliced.length > 0 ? sliced : [chart.measures[0]];
+    const sliced = baseMeasures.filter((m) => m.cards[0].time < durationLimitSec);
+    const chosen = sliced.length > 0 ? sliced : [baseMeasures[0]];
+    if (editedMeasures !== null) {
+      return chosen;
+    }
     const cloned = chosen.map((m, idx) => {
       if (idx !== chosen.length - 1) return m;
       const cards = m.cards.map((c, bIdx) => {
@@ -134,7 +171,7 @@ export function App() {
       return { ...m, cards };
     });
     return cloned;
-  }, [chart, durationLimitSec]);
+  }, [baseMeasures, durationLimitSec, editedMeasures]);
 
   // Flatten effective measures into individual note hit timestamps
   const noteEvents = useMemo<NoteHitEvent[]>(() => {
@@ -144,24 +181,31 @@ export function App() {
     effectiveMeasures.forEach((measure) => {
       measure.cards.forEach((card, beatIdx) => {
         if (card.type === 'rest') return;
+        const cardHand: 'left' | 'right' | 'both' =
+          card.hand === 'left' || card.hand === 'right' || card.hand === 'both'
+            ? card.hand
+            : beatIdx % 2 === 0
+              ? 'left'
+              : 'right';
+
         if (card.type === 'quarter') {
           list.push({
             id: seq++,
             time: card.time,
-            hand: card.hand === 'both' ? 'both' : beatIdx % 2 === 0 ? 'left' : 'right',
+            hand: cardHand,
             accent: card.accent,
           });
         } else if (card.type === 'eighth_pair') {
           list.push({
             id: seq++,
             time: card.time,
-            hand: 'left',
+            hand: cardHand === 'right' ? 'right' : 'left',
             accent: false,
           });
           list.push({
             id: seq++,
             time: card.time + card.duration * 0.5,
-            hand: 'right',
+            hand: cardHand === 'left' ? 'left' : cardHand === 'both' ? 'both' : 'right',
             accent: card.accent,
           });
         }
@@ -586,6 +630,7 @@ export function App() {
   const handlePlayOrResume = useCallback(() => {
     if (!chart) return;
     soundEngine.unlock();
+    setIsEditingRhythm(false);
 
     if (phase === 'paused') {
       startMediaPlayback();
@@ -647,6 +692,75 @@ export function App() {
       resetPlaybackState();
     }
   };
+
+  const persistEditedMeasures = useCallback(
+    (nextMeasures: Measure[]) => {
+      setEditedMeasures(nextMeasures);
+      if (chart) {
+        try {
+          localStorage.setItem(`rhythm_edit_${chart.id}`, JSON.stringify(nextMeasures));
+        } catch {
+          // ignore quota errors
+        }
+      }
+    },
+    [chart]
+  );
+
+  const handleUpdateCard = useCallback(
+    (measureIdx: number, beatIdx: number, patch: Partial<BeatCard>) => {
+      if (!chart) return;
+      const source = editedMeasures ?? chart.measures;
+      const next = source.map((m, mI) => {
+        if (mI !== measureIdx) return m;
+        return {
+          ...m,
+          cards: m.cards.map((c, bI) => (bI === beatIdx ? { ...c, ...patch } : c)),
+        };
+      });
+      persistEditedMeasures(next);
+    },
+    [chart, editedMeasures, persistEditedMeasures]
+  );
+
+  const handleCopyMeasureToNext = useCallback(
+    (measureIdx: number) => {
+      if (!chart) return;
+      const source = editedMeasures ?? chart.measures;
+      const srcMeasure = source[measureIdx];
+      const dstMeasure = source[measureIdx + 1];
+      if (!srcMeasure || !dstMeasure) return;
+
+      const next = source.map((m, mI) => {
+        if (mI !== measureIdx + 1) return m;
+        return {
+          ...m,
+          cards: m.cards.map((dstCard, bI) => {
+            const template = srcMeasure.cards[bI];
+            return {
+              ...dstCard,
+              type: template.type,
+              hand: template.hand,
+              accent: template.accent,
+            };
+          }),
+        };
+      });
+      persistEditedMeasures(next);
+    },
+    [chart, editedMeasures, persistEditedMeasures]
+  );
+
+  const handleResetEdits = useCallback(() => {
+    setEditedMeasures(null);
+    if (chart) {
+      try {
+        localStorage.removeItem(`rhythm_edit_${chart.id}`);
+      } catch {
+        // ignore
+      }
+    }
+  }, [chart]);
 
   // Export rhythm playback as downloadable video
   const handleExportVideo = async () => {
@@ -878,6 +992,24 @@ export function App() {
               <button
                 type="button"
                 disabled={!chart || isLoadingSong || isExportingVideo}
+                onClick={() => {
+                  resetPlaybackState();
+                  setIsEditingRhythm((v) => !v);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                  isEditingRhythm
+                    ? 'bg-[#FFF3DB] border-[#F59E0B] text-[#B45309]'
+                    : 'bg-white hover:bg-[#F5EFE0] border-[#DFD8C5] text-[#475569]'
+                }`}
+                title="리듬 카드를 클릭해 음표/쉼표/강세를 직접 수정합니다"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                리듬 편집
+              </button>
+
+              <button
+                type="button"
+                disabled={!chart || isLoadingSong || isExportingVideo}
                 onClick={() => void handleExportVideo()}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#3B82F6] hover:bg-[#2563EB] disabled:opacity-50 text-white text-xs font-bold shadow-sm cursor-pointer"
                 title="선택한 길이와 페이드아웃이 적용된 9:16 리듬 영상을 저장합니다"
@@ -979,10 +1111,19 @@ export function App() {
             </div>
           )}
 
-          {/* Rhythm Teleprompter Board OR Celebration */}
+          {/* Rhythm Editor Panel OR Teleprompter Board OR Celebration */}
           {!isLoadingSong && chart && (
             <>
-              {phase === 'finished' ? (
+              {isEditingRhythm ? (
+                <RhythmEditorPanel
+                  measures={effectiveMeasures}
+                  isModified={editedMeasures !== null}
+                  onUpdateCard={handleUpdateCard}
+                  onCopyToNext={handleCopyMeasureToNext}
+                  onResetToOriginal={handleResetEdits}
+                  onClose={() => setIsEditingRhythm(false)}
+                />
+              ) : phase === 'finished' ? (
                 <CelebrationOverlay
                   mode={practiceMode}
                   stats={stats}
