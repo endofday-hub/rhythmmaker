@@ -1,0 +1,899 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import confetti from 'canvas-confetti';
+import {
+  Pause,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+  SlidersHorizontal,
+  Gamepad2,
+  Eye,
+  Loader2,
+} from 'lucide-react';
+import type {
+  CharacterId,
+  DifficultyType,
+  HitFeedback,
+  PlayStats,
+  PracticeMode,
+  PresetSongSummary,
+  RhythmChart,
+} from './types/rhythm';
+import { RhythmBoard } from './components/RhythmBoard';
+import { RhythmCharacter } from './components/characters/RhythmCharacter';
+import { CharacterSelector } from './components/CharacterSelector';
+import { SongPicker } from './components/SongPicker';
+import { CelebrationOverlay } from './components/CelebrationOverlay';
+import { soundEngine } from './utils/audioEngine';
+import { loadYouTubeIframeAPI, type YTPlayerInstance } from './utils/youtubePlayer';
+
+interface NoteHitEvent {
+  id: number;
+  time: number;
+  hand: 'left' | 'right' | 'both';
+  accent: boolean;
+}
+
+type PlayerPhase = 'idle' | 'countin' | 'playing' | 'paused' | 'finished';
+
+const EMPTY_STATS: PlayStats = {
+  perfect: 0,
+  good: 0,
+  miss: 0,
+  combo: 0,
+  maxCombo: 0,
+  totalExpected: 0,
+};
+
+export function App() {
+  const [presets, setPresets] = useState<PresetSongSummary[]>([]);
+  const [chart, setChart] = useState<RhythmChart | null>(null);
+  const [difficulty, setDifficulty] = useState<DifficultyType>('medium');
+  const [practiceMode, setPracticeMode] = useState<PracticeMode>('guide');
+  const [characterId, setCharacterId] = useState<CharacterId>('nutcracker');
+  const [stickAssistSound, setStickAssistSound] = useState<boolean>(false);
+  const [syncOffsetMs, setSyncOffsetMs] = useState<number>(0);
+
+  const [isLoadingSong, setIsLoadingSong] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [localAudioUrl, setLocalAudioUrl] = useState<string | null>(null);
+
+  // Playback state
+  const [phase, setPhase] = useState<PlayerPhase>('idle');
+  const [countInStep, setCountInStep] = useState<number>(0);
+  const [currentMeasureIndex, setCurrentMeasureIndex] = useState<number>(0);
+  const [currentBeatIndex, setCurrentBeatIndex] = useState<number>(0);
+  const [beatProgress, setBeatProgress] = useState<number>(0);
+
+  // Character strike animations
+  const [leftStrike, setLeftStrike] = useState<boolean>(false);
+  const [rightStrike, setRightStrike] = useState<boolean>(false);
+
+  // Interactive Play mode stats & floating feedback
+  const [stats, setStats] = useState<PlayStats>(EMPTY_STATS);
+  const [feedbacks, setFeedbacks] = useState<HitFeedback[]>([]);
+
+  // Media refs
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ytContainerRef = useRef<HTMLDivElement | null>(null);
+  const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
+
+  // Mutable animation-frame refs
+  const rafRef = useRef<number | null>(null);
+  const countInTimerRef = useRef<number | null>(null);
+  const firedEventIdsRef = useRef<Set<number>>(new Set());
+  const judgedEventIdsRef = useRef<Set<number>>(new Set());
+  const missedEventIdsRef = useRef<Set<number>>(new Set());
+  const leftTimeoutRef = useRef<number | null>(null);
+  const rightTimeoutRef = useRef<number | null>(null);
+  const feedbackSeqRef = useRef<number>(0);
+
+  // Flatten chart measures into individual note hit timestamps
+  const noteEvents = useMemo<NoteHitEvent[]>(() => {
+    if (!chart) return [];
+    const list: NoteHitEvent[] = [];
+    let seq = 0;
+    chart.measures.forEach((measure) => {
+      measure.cards.forEach((card, beatIdx) => {
+        if (card.type === 'rest') return;
+        if (card.type === 'quarter') {
+          list.push({
+            id: seq++,
+            time: card.time,
+            hand: card.hand === 'both' ? 'both' : beatIdx % 2 === 0 ? 'left' : 'right',
+            accent: card.accent,
+          });
+        } else if (card.type === 'eighth_pair') {
+          list.push({
+            id: seq++,
+            time: card.time,
+            hand: 'left',
+            accent: false,
+          });
+          list.push({
+            id: seq++,
+            time: card.time + card.duration * 0.5,
+            hand: 'right',
+            accent: card.accent,
+          });
+        }
+      });
+    });
+    return list;
+  }, [chart]);
+
+  const stopAllTimersAndMedia = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (countInTimerRef.current !== null) {
+      window.clearInterval(countInTimerRef.current);
+      countInTimerRef.current = null;
+    }
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    if (ytPlayerRef.current) {
+      try {
+        ytPlayerRef.current.pauseVideo();
+        ytPlayerRef.current.seekTo(0, true);
+      } catch {
+        // ignore if player is still initializing
+      }
+    }
+  }, []);
+
+  const resetPlaybackState = useCallback(() => {
+    stopAllTimersAndMedia();
+    firedEventIdsRef.current.clear();
+    judgedEventIdsRef.current.clear();
+    missedEventIdsRef.current.clear();
+    setPhase('idle');
+    setCountInStep(0);
+    setCurrentMeasureIndex(0);
+    setCurrentBeatIndex(0);
+    setBeatProgress(0);
+    setLeftStrike(false);
+    setRightStrike(false);
+    setFeedbacks([]);
+    setStats({ ...EMPTY_STATS, totalExpected: noteEvents.length });
+  }, [noteEvents.length, stopAllTimersAndMedia]);
+
+  // Fetch preset catalog on mount
+  useEffect(() => {
+    let active = true;
+    fetch('/api/presets')
+      .then((res) => res.json())
+      .then((data: PresetSongSummary[]) => {
+        if (!active) return;
+        setPresets(data);
+        const firstAvailable = data.find((p) => p.available) ?? data[0];
+        if (firstAvailable) {
+          void loadPresetChart(firstAvailable.id, 'medium');
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setErrorMsg('백엔드 API 서버(포트 8000)에 연결할 수 없습니다.');
+        }
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const loadPresetChart = useCallback(
+    async (songId: string, diff: DifficultyType) => {
+      setIsLoadingSong(true);
+      setErrorMsg(null);
+      resetPlaybackState();
+      if (localAudioUrl) {
+        URL.revokeObjectURL(localAudioUrl);
+        setLocalAudioUrl(null);
+      }
+      try {
+        const res = await fetch(`/api/presets/${songId}?difficulty=${diff}`);
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || '곡 데이터를 불러오지 못했습니다.');
+        }
+        const data: RhythmChart = await res.json();
+        setChart(data);
+        setSyncOffsetMs(0);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : '오류가 발생했습니다.');
+      } finally {
+        setIsLoadingSong(false);
+      }
+    },
+    [localAudioUrl, resetPlaybackState]
+  );
+
+  const handleAnalyzeYoutube = useCallback(
+    async (url: string) => {
+      setIsLoadingSong(true);
+      setErrorMsg(null);
+      resetPlaybackState();
+      if (localAudioUrl) {
+        URL.revokeObjectURL(localAudioUrl);
+        setLocalAudioUrl(null);
+      }
+      try {
+        const res = await fetch('/api/analyze/youtube', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url, difficulty }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || '유튜브 분석에 실패했습니다.');
+        }
+        const data: RhythmChart = await res.json();
+        setChart(data);
+        setSyncOffsetMs(0);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : '유튜브 분석 중 오류가 발생했습니다.');
+      } finally {
+        setIsLoadingSong(false);
+      }
+    },
+    [difficulty, localAudioUrl, resetPlaybackState]
+  );
+
+  const handleUploadAudio = useCallback(
+    async (file: File) => {
+      setIsLoadingSong(true);
+      setErrorMsg(null);
+      resetPlaybackState();
+      try {
+        const formData = new FormData();
+        formData.append('file', file);
+        formData.append('difficulty', difficulty);
+        const res = await fetch('/api/analyze/upload', {
+          method: 'POST',
+          body: formData,
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || '오디오 분석에 실패했습니다.');
+        }
+        const data: RhythmChart = await res.json();
+        const objUrl = URL.createObjectURL(file);
+        setLocalAudioUrl(objUrl);
+        setChart({ ...data, audioUrl: objUrl });
+        setSyncOffsetMs(0);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : '파일 분석 실패');
+      } finally {
+        setIsLoadingSong(false);
+      }
+    },
+    [difficulty, resetPlaybackState]
+  );
+
+  // When difficulty changes while a preset is active, reload that preset chart
+  const handleChangeDifficulty = (nextDiff: DifficultyType) => {
+    setDifficulty(nextDiff);
+    if (chart && chart.sourceType === 'preset' && chart.id.startsWith('preset_')) {
+      const songId = chart.id.replace(/^preset_/, '').replace(/_(easy|medium|hard)$/, '');
+      void loadPresetChart(songId, nextDiff);
+    }
+  };
+
+  // Mount YouTube player when chart.youtubeId changes
+  useEffect(() => {
+    if (!chart?.youtubeId || !ytContainerRef.current) {
+      if (ytPlayerRef.current) {
+        ytPlayerRef.current.destroy();
+        ytPlayerRef.current = null;
+      }
+      return;
+    }
+
+    let cancelled = false;
+    void loadYouTubeIframeAPI()
+      .then((YT) => {
+        if (cancelled || !ytContainerRef.current) return;
+        if (ytPlayerRef.current) {
+          ytPlayerRef.current.destroy();
+        }
+        ytPlayerRef.current = new YT.Player(ytContainerRef.current, {
+          videoId: chart.youtubeId!,
+          width: '100%',
+          height: '100%',
+          playerVars: {
+            playsinline: 1,
+            rel: 0,
+            modestbranding: 1,
+          },
+          events: {
+            onStateChange: (event) => {
+              if (event.data === YT.PlayerState.ENDED) {
+                finishTrack();
+              }
+            },
+          },
+        });
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setErrorMsg(err instanceof Error ? err.message : '유튜브 플레이어 로드 실패');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chart?.youtubeId]);
+
+  const triggerStrikeAnimation = useCallback((hand: 'left' | 'right' | 'both') => {
+    if (hand === 'left' || hand === 'both') {
+      setLeftStrike(true);
+      if (leftTimeoutRef.current) window.clearTimeout(leftTimeoutRef.current);
+      leftTimeoutRef.current = window.setTimeout(() => setLeftStrike(false), 110);
+    }
+    if (hand === 'right' || hand === 'both') {
+      setRightStrike(true);
+      if (rightTimeoutRef.current) window.clearTimeout(rightTimeoutRef.current);
+      rightTimeoutRef.current = window.setTimeout(() => setRightStrike(false), 110);
+    }
+  }, []);
+
+  const finishTrack = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    setPhase('finished');
+    soundEngine.playCelebration();
+    void confetti({
+      particleCount: 95,
+      spread: 75,
+      origin: { y: 0.55 },
+    });
+  }, []);
+
+  const getMediaTime = useCallback((): number => {
+    if (chart?.youtubeId && ytPlayerRef.current) {
+      try {
+        return ytPlayerRef.current.getCurrentTime();
+      } catch {
+        return 0;
+      }
+    }
+    if (audioRef.current) {
+      return audioRef.current.currentTime;
+    }
+    return 0;
+  }, [chart?.youtubeId]);
+
+  // Main 60fps synchronization loop
+  useEffect(() => {
+    if (phase !== 'playing' || !chart || chart.measures.length === 0) {
+      return;
+    }
+
+    const lastMeasure = chart.measures[chart.measures.length - 1];
+    const lastCard = lastMeasure.cards[lastMeasure.cards.length - 1];
+    const chartEndTime = lastCard.time + lastCard.duration;
+
+    const tick = () => {
+      const rawTime = getMediaTime();
+      const t = rawTime + syncOffsetMs / 1000;
+
+      // Check track end
+      if (t >= chartEndTime + 0.15) {
+        if (audioRef.current && !audioRef.current.paused) {
+          audioRef.current.pause();
+        }
+        if (ytPlayerRef.current) {
+          try {
+            ytPlayerRef.current.pauseVideo();
+          } catch {
+            // ignore
+          }
+        }
+        finishTrack();
+        return;
+      }
+
+      // Locate current measure & beat
+      let foundMeasure = 0;
+      let foundBeat = 0;
+      let prog = 0;
+
+      for (let m = 0; m < chart.measures.length; m++) {
+        const cards = chart.measures[m].cards;
+        const mStart = cards[0].time;
+        const mEnd = cards[cards.length - 1].time + cards[cards.length - 1].duration;
+        if (t < mStart) {
+          foundMeasure = m;
+          foundBeat = 0;
+          prog = 0;
+          break;
+        }
+        if (t >= mStart && t < mEnd) {
+          foundMeasure = m;
+          for (let b = 0; b < cards.length; b++) {
+            const c = cards[b];
+            if (t >= c.time && t < c.time + c.duration) {
+              foundBeat = b;
+              prog = (t - c.time) / Math.max(0.05, c.duration);
+              break;
+            }
+          }
+          break;
+        }
+        foundMeasure = m;
+        foundBeat = cards.length - 1;
+        prog = 1;
+      }
+
+      setCurrentMeasureIndex(foundMeasure);
+      setCurrentBeatIndex(foundBeat);
+      setBeatProgress(prog);
+
+      // Trigger character guide strikes (Guide mode) or stick assist sound
+      for (const ev of noteEvents) {
+        if (ev.time <= t && !firedEventIdsRef.current.has(ev.id)) {
+          firedEventIdsRef.current.add(ev.id);
+          if (practiceMode === 'guide') {
+            triggerStrikeAnimation(ev.hand);
+          }
+          if (stickAssistSound) {
+            soundEngine.playStickTap(ev.hand, ev.accent);
+          }
+        }
+
+        // Play mode miss detection
+        if (
+          practiceMode === 'play' &&
+          t - ev.time > 0.23 &&
+          !judgedEventIdsRef.current.has(ev.id) &&
+          !missedEventIdsRef.current.has(ev.id)
+        ) {
+          missedEventIdsRef.current.add(ev.id);
+          setStats((prev) => ({
+            ...prev,
+            miss: prev.miss + 1,
+            combo: 0,
+          }));
+        }
+      }
+
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [
+    chart,
+    finishTrack,
+    getMediaTime,
+    noteEvents,
+    phase,
+    practiceMode,
+    stickAssistSound,
+    syncOffsetMs,
+    triggerStrikeAnimation,
+  ]);
+
+  const startMediaPlayback = useCallback(() => {
+    setPhase('playing');
+    if (chart?.youtubeId && ytPlayerRef.current) {
+      ytPlayerRef.current.playVideo();
+    } else if (audioRef.current) {
+      void audioRef.current.play();
+    }
+  }, [chart?.youtubeId]);
+
+  const handlePlayOrResume = useCallback(() => {
+    if (!chart) return;
+    soundEngine.unlock();
+
+    if (phase === 'paused') {
+      startMediaPlayback();
+      return;
+    }
+
+    if (phase === 'finished') {
+      resetPlaybackState();
+    }
+
+    // Start 4-beat count-in ("스틱을 준비하세요! 1-2-3-4")
+    firedEventIdsRef.current.clear();
+    judgedEventIdsRef.current.clear();
+    missedEventIdsRef.current.clear();
+    setStats({ ...EMPTY_STATS, totalExpected: noteEvents.length });
+    setCurrentMeasureIndex(0);
+    setCurrentBeatIndex(0);
+    setBeatProgress(0);
+    setPhase('countin');
+
+    const beatMs = (60 / Math.max(60, chart.bpm)) * 1000;
+    let step = 1;
+    setCountInStep(1);
+    soundEngine.playCountInClick(1);
+
+    if (countInTimerRef.current !== null) {
+      window.clearInterval(countInTimerRef.current);
+    }
+
+    countInTimerRef.current = window.setInterval(() => {
+      step += 1;
+      if (step <= 4) {
+        setCountInStep(step);
+        soundEngine.playCountInClick(step);
+      } else {
+        if (countInTimerRef.current !== null) {
+          window.clearInterval(countInTimerRef.current);
+          countInTimerRef.current = null;
+        }
+        startMediaPlayback();
+      }
+    }, beatMs);
+  }, [chart, noteEvents.length, phase, resetPlaybackState, startMediaPlayback]);
+
+  const handlePause = useCallback(() => {
+    if (phase === 'countin') {
+      resetPlaybackState();
+      return;
+    }
+    if (phase !== 'playing') return;
+    setPhase('paused');
+    if (audioRef.current) audioRef.current.pause();
+    if (ytPlayerRef.current) ytPlayerRef.current.pauseVideo();
+  }, [phase, resetPlaybackState]);
+
+  // Interactive Play mode hit handler (keyboard or tap pad)
+  const handleUserStrike = useCallback(
+    (hand: 'left' | 'right') => {
+      soundEngine.unlock();
+      triggerStrikeAnimation(hand);
+      soundEngine.playStickTap(hand, false);
+
+      if (phase !== 'playing' || practiceMode !== 'play') return;
+
+      const t = getMediaTime() + syncOffsetMs / 1000;
+      let bestEvent: NoteHitEvent | null = null;
+      let bestDiff = Infinity;
+
+      for (const ev of noteEvents) {
+        if (judgedEventIdsRef.current.has(ev.id) || missedEventIdsRef.current.has(ev.id)) {
+          continue;
+        }
+        const diff = Math.abs(ev.time - t);
+        if (diff <= 0.23 && diff < bestDiff) {
+          bestDiff = diff;
+          bestEvent = ev;
+        }
+      }
+
+      if (!bestEvent) return;
+
+      judgedEventIdsRef.current.add(bestEvent.id);
+      const judgment = bestDiff <= 0.105 ? 'PERFECT' : 'GOOD';
+      setStats((prev) => {
+        const nextCombo = prev.combo + 1;
+        return {
+          ...prev,
+          perfect: judgment === 'PERFECT' ? prev.perfect + 1 : prev.perfect,
+          good: judgment === 'GOOD' ? prev.good + 1 : prev.good,
+          combo: nextCombo,
+          maxCombo: Math.max(prev.maxCombo, nextCombo),
+        };
+      });
+
+      const fid = ++feedbackSeqRef.current;
+      setFeedbacks((prev) => [...prev.slice(-4), { id: fid, judgment, hand }]);
+      window.setTimeout(() => {
+        setFeedbacks((prev) => prev.filter((item) => item.id !== fid));
+      }, 480);
+    },
+    [getMediaTime, noteEvents, phase, practiceMode, syncOffsetMs, triggerStrikeAnimation]
+  );
+
+  // Keyboard shortcuts for Play mode (J / LeftArrow = Left Stick, K / RightArrow / Space = Right Stick)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.repeat) return;
+      const key = e.key.toLowerCase();
+      if (key === 'j' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handleUserStrike('left');
+      } else if (key === 'k' || e.key === 'ArrowRight' || e.code === 'Space') {
+        e.preventDefault();
+        if (phase === 'idle' && e.code === 'Space') {
+          handlePlayOrResume();
+        } else {
+          handleUserStrike('right');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handlePlayOrResume, handleUserStrike, phase]);
+
+  const activeCard = chart?.measures[currentMeasureIndex]?.cards[currentBeatIndex];
+  const isCharacterResting =
+    phase === 'playing' && activeCard?.type === 'rest';
+
+  return (
+    <div className="relative min-h-screen bg-[#FBF6EA] text-[#1A2B4B] pb-14 overflow-hidden">
+      {/* Playful corner blobs & floating music doodles matching reference video */}
+      <div className="pointer-events-none fixed -top-24 -left-24 w-64 h-64 rounded-full bg-[#FDE68A]/55 blur-sm" />
+      <div className="pointer-events-none fixed -top-16 -right-16 w-56 h-56 rounded-full bg-[#BFDBFE]/45 blur-sm" />
+      <div className="pointer-events-none fixed -bottom-24 -left-20 w-64 h-64 rounded-full bg-[#BBF7D0]/45 blur-sm" />
+      <div className="pointer-events-none fixed -bottom-20 -right-20 w-72 h-72 rounded-full bg-[#A5F3FC]/45 blur-sm" />
+
+      <div className="relative z-10 max-w-5xl mx-auto px-4 pt-5 sm:pt-7 space-y-5">
+        {/* Top Brand & Song Header */}
+        <header className="flex flex-col items-center text-center">
+          <div className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight flex items-center gap-1.5">
+            <span className="text-[#1A2B4B]">Rhythm</span>
+            <span className="text-[#F07B3F]">Flow</span>
+            <span className="text-[#3B82F6]">Lab</span>
+          </div>
+          {chart && (
+            <div className="mt-1.5">
+              <h1 className="font-display text-xl sm:text-2xl font-bold text-[#1A2B4B]">
+                {chart.title}
+              </h1>
+              <p className="text-xs sm:text-sm text-[#64748B] font-medium">
+                {chart.composer} · {Math.round(chart.bpm)} BPM · {chart.measures.length}마디
+              </p>
+            </div>
+          )}
+        </header>
+
+        {/* Main Practice Stage Card */}
+        <section className="relative bg-[#FCF9F2]/95 border-2 border-[#E7DFC8] rounded-[32px] p-4 sm:p-6 shadow-[0_12px_36px_rgba(26,43,75,0.08)]">
+          {/* Practice Mode & Playback Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 mb-4 pb-3 border-b border-[#EFE8D6]">
+            {/* Practice Mode Switcher */}
+            <div className="flex items-center gap-1 bg-[#F2EBDA] p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setPracticeMode('guide')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  practiceMode === 'guide'
+                    ? 'bg-white text-[#1A2B4B] shadow-sm'
+                    : 'text-[#64748B] hover:text-[#1A2B4B]'
+                }`}
+              >
+                <Eye className="w-3.5 h-3.5 text-[#3B82F6]" />
+                가이드 모드
+              </button>
+              <button
+                type="button"
+                onClick={() => setPracticeMode('play')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  practiceMode === 'play'
+                    ? 'bg-white text-[#1A2B4B] shadow-sm'
+                    : 'text-[#64748B] hover:text-[#1A2B4B]'
+                }`}
+              >
+                <Gamepad2 className="w-3.5 h-3.5 text-[#F07B3F]" />
+                직접 치기 모드
+              </button>
+            </div>
+
+            {/* Playback & Assist Controls */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setStickAssistSound((v) => !v)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                  stickAssistSound
+                    ? 'bg-[#FFF5E6] border-[#F29C38] text-[#B45309]'
+                    : 'bg-white border-[#DFD8C5] text-[#64748B]'
+                }`}
+                title="음표마다 박자 스틱 가이드음 듣기"
+              >
+                {stickAssistSound ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                스틱음 {stickAssistSound ? 'ON' : 'OFF'}
+              </button>
+
+              {phase === 'playing' ? (
+                <button
+                  type="button"
+                  onClick={handlePause}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#1A2B4B] hover:bg-[#2A3F66] text-white text-xs font-bold shadow-sm cursor-pointer"
+                >
+                  <Pause className="w-3.5 h-3.5" />
+                  일시정지
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!chart || isLoadingSong}
+                  onClick={handlePlayOrResume}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#F07B3F] hover:bg-[#DF6A2F] disabled:opacity-50 text-white text-xs font-bold shadow-sm cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  {phase === 'paused' ? '계속 재생' : '연습 시작'}
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={!chart}
+                onClick={resetPlaybackState}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F5EFE0] border border-[#DFD8C5] text-xs font-bold text-[#475569] cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                처음으로
+              </button>
+            </div>
+          </div>
+
+          {/* Interactive Score Banner (Play mode only) */}
+          {practiceMode === 'play' && phase !== 'finished' && (
+            <div className="flex items-center justify-center gap-4 text-xs font-bold mb-2 bg-white/80 border border-[#E7DFC8] rounded-full py-1.5 px-4 w-fit mx-auto">
+              <span className="text-[#F07B3F]">COMBO {stats.combo}</span>
+              <span className="text-emerald-600">PERFECT {stats.perfect}</span>
+              <span className="text-amber-600">GOOD {stats.good}</span>
+              <span className="text-slate-400">MISS {stats.miss}</span>
+            </div>
+          )}
+
+          {/* Loading State */}
+          {isLoadingSong && (
+            <div className="py-16 flex flex-col items-center justify-center text-center gap-3">
+              <Loader2 className="w-9 h-9 text-[#F07B3F] animate-spin" />
+              <p className="font-bold text-sm text-[#1A2B4B]">
+                음악의 박자와 리듬 카드를 준비하고 있어요...
+              </p>
+            </div>
+          )}
+
+          {/* Rhythm Teleprompter Board OR Celebration */}
+          {!isLoadingSong && chart && (
+            <>
+              {phase === 'finished' ? (
+                <CelebrationOverlay
+                  mode={practiceMode}
+                  stats={stats}
+                  onReplay={handlePlayOrResume}
+                />
+              ) : (
+                <RhythmBoard
+                  measures={chart.measures}
+                  currentMeasureIndex={currentMeasureIndex}
+                  currentBeatIndex={currentBeatIndex}
+                  beatProgress={beatProgress}
+                  phase={phase}
+                  countInStep={countInStep}
+                  countInPrompt={chart.countInPrompt}
+                />
+              )}
+
+              {/* Bottom Character Stage */}
+              <div className="relative mt-4 pt-2 flex flex-col items-center">
+                {/* Floating Hit Feedback Badges (Play Mode) */}
+                <div className="relative h-6 w-full max-w-[300px] pointer-events-none">
+                  {feedbacks.map((fb) => (
+                    <span
+                      key={fb.id}
+                      className={`absolute bottom-0 font-display text-sm font-extrabold animate-hit-burst ${
+                        fb.hand === 'left' ? 'left-8' : 'right-8'
+                      } ${fb.judgment === 'PERFECT' ? 'text-emerald-600' : 'text-amber-500'}`}
+                    >
+                      {fb.judgment}!
+                    </span>
+                  ))}
+                </div>
+
+                <RhythmCharacter
+                  characterId={characterId}
+                  leftStrike={leftStrike}
+                  rightStrike={rightStrike}
+                  isResting={isCharacterResting}
+                  isCelebrating={phase === 'finished'}
+                />
+
+                {/* Play Mode Tactile Drum Pads & Keyboard Hint */}
+                {practiceMode === 'play' && phase !== 'finished' && (
+                  <div className="mt-3 w-full max-w-[360px] space-y-2">
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onPointerDown={() => handleUserStrike('left')}
+                        className="py-3 rounded-2xl bg-[#FFF3DB] active:bg-[#FDE0A6] border-2 border-[#F59E0B] font-display font-bold text-sm text-[#92400E] shadow-sm active:scale-95 transition-transform cursor-pointer select-none"
+                      >
+                        왼손 스틱 (J / ←)
+                      </button>
+                      <button
+                        type="button"
+                        onPointerDown={() => handleUserStrike('right')}
+                        className="py-3 rounded-2xl bg-[#E2FBF7] active:bg-[#B8F4EB] border-2 border-[#14B8A6] font-display font-bold text-sm text-[#115E59] shadow-sm active:scale-95 transition-transform cursor-pointer select-none"
+                      >
+                        오른손 스틱 (K / Space)
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* Hidden HTML5 Audio element for Preset & Uploaded MP3s */}
+          <audio
+            ref={audioRef}
+            src={chart?.audioUrl ?? undefined}
+            onEnded={finishTrack}
+            className="hidden"
+          />
+
+          {/* Compact YouTube Video Player + Sync Fine-Tuning when playing YouTube */}
+          {chart?.youtubeId && (
+            <div className="mt-5 pt-4 border-t border-[#EFE8D6] flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="w-full sm:w-56 aspect-video rounded-2xl overflow-hidden border-2 border-[#E2DAC6] bg-black shrink-0">
+                <div ref={ytContainerRef} className="w-full h-full" />
+              </div>
+              <div className="flex-1 w-full space-y-2">
+                <div className="flex items-center justify-between text-xs font-bold text-[#475569]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#F07B3F]" />
+                    유튜브 박자 싱크 미세 조정
+                  </span>
+                  <span className="text-[#F07B3F]">
+                    {syncOffsetMs > 0 ? `+${syncOffsetMs}` : syncOffsetMs} ms
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={-350}
+                  max={350}
+                  step={10}
+                  value={syncOffsetMs}
+                  onChange={(e) => setSyncOffsetMs(Number(e.target.value))}
+                  className="w-full accent-[#F07B3F] cursor-pointer"
+                />
+                <p className="text-[11px] text-[#64748B]">
+                  영상 소리와 카드가 약간 어긋난다면 슬라이더로 박자를 즉시 맞출 수 있어요.
+                </p>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Song Picker & Character Picker Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-7">
+            <SongPicker
+              presets={presets}
+              activeSongId={chart?.id ?? null}
+              difficulty={difficulty}
+              isLoading={isLoadingSong}
+              errorMsg={errorMsg}
+              onSelectDifficulty={handleChangeDifficulty}
+              onSelectPreset={(id) => void loadPresetChart(id, difficulty)}
+              onAnalyzeYoutube={(url) => void handleAnalyzeYoutube(url)}
+              onUploadAudio={(file) => void handleUploadAudio(file)}
+            />
+          </div>
+          <div className="lg:col-span-5">
+            <CharacterSelector
+              selectedId={characterId}
+              onSelect={setCharacterId}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default App;

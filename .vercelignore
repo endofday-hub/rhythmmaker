@@ -1,0 +1,11 @@
+backend/.venv
+backend/cache
+backend/static/audio
+backend/tmp
+backend/tests
+backend/.pytest_cache
+frontend/node_modules
+.pytest_cache
+__pycache__
+*.pyc
+.git
